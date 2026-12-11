@@ -58,6 +58,10 @@ The built-in reference drawer covers every supported construct in detail. A quic
 - **Comments**: `{{comment::...}}` is removed from prompts; `{{// ...}}` is not
 - **Math, strings, arrays, random (`{{random}}`, `{{pick}}`, `{{roll::20}}`, `{{dice::2d6}}`), time** and **escape** helpers for literal braces
 
+## CBS Skill for AI assistants
+
+[`skills/risuai-cbs/`](skills/risuai-cbs/) holds the CBS Reference as an [Agent Skill](https://agentskills.io): a `SKILL.md` with the key rules and an index of every function, plus reference files with full signatures, examples and notes, and the Custom Toggles format. Give the folder to an AI assistant that supports skills, or include its files as context, so it writes CBS that matches RisuAI's actual behaviour. It is generated from the editor's reference, so the two stay in step.
+
 ## Custom Toggles Format
 
 Each line: `key=label=type=options`
@@ -82,10 +86,11 @@ Toggle values are stored as `toggle_<key>` in global chat variables. Read them i
 
 The editor is a single `index.html` and needs no build step. Two optional Node scripts in `tools/` keep its CBS engine in step with RisuAI:
 
-- `node tools/sync-risu.mjs <RisuAI checkout>` regenerates the bundled engine (the block between the `RISU-ENGINE` markers) from RisuAI's source, using the TypeScript compiler (`npm install -g typescript`). It fails if RisuAI's code starts needing something the editor's `RisuHost` doesn't provide.
+- `node tools/sync-risu.mjs <RisuAI checkout>` regenerates the bundled engine (the block between the `RISU-ENGINE` markers) from RisuAI's source, using the TypeScript compiler (`npm install -g typescript@5`; TypeScript 7 and later have no JavaScript compiler API). It fails if RisuAI's code starts needing something the editor's `RisuHost` doesn't provide.
 - `node tools/check.mjs` runs the engine in Node and checks it against cases pinned to RisuAI's behaviour and every CBS Reference example with a stated output.
+- `node tools/export-skill.mjs` regenerates `skills/risuai-cbs/` from the CBS Reference and the Custom Toggles syntax help. Run it after editing either; `--check` fails if the skill is out of date.
 
-To update after a RisuAI release: `git clone --depth 1 https://github.com/kwaroran/RisuAI.git /tmp/RisuAI`, run the sync, run the check, and review any reference entries it reports.
+To update after a RisuAI release: `git clone --depth 1 https://github.com/kwaroran/RisuAI.git /tmp/RisuAI`, run the sync, run the check, and review any reference entries it reports, then regenerate the skill.
 
 ## License
 
