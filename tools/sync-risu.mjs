@@ -2,7 +2,7 @@
 // Regenerates the bundled RisuAI CBS engine inside index.html from a RisuAI checkout.
 //
 //   git clone --depth 1 https://github.com/kwaroran/RisuAI.git /tmp/RisuAI
-//   npm install --no-save typescript   (or have it installed globally)
+//   npm install --no-save typescript@5   (or have it installed globally; TypeScript 7+ has no JS compiler API)
 //   node tools/sync-risu.mjs /tmp/RisuAI
 //
 // It copies selected top-level declarations (types stripped) from RisuAI's parser,
