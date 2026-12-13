@@ -27,6 +27,7 @@ A browser-based editor for [RisuAI](https://risuai.net) Curly Braces Syntax (CBS
 - Inline Toggle Syntax reference
 
 ### Reference & UX
+- **Korean UI** (한국어): switch with the 한 / EN button in the header. It follows the browser language the first time and is remembered after that. The CBS Reference entries, the `.txt` format and RisuAI's own names (item types such as Plain or Author Note, setting keys) stay in English
 - **CBS Reference drawer** (book icon button) with 131 entries across 16 categories, checked against RisuAI's behaviour, full-text search across names/signatures/descriptions/aliases, operator tables for `#when` and `{{? ...}}`, code examples with expected output, and inter-entry "See also" links
 - **Three-pane layout** (Prompt Navigator | Editor | Preview) with draggable dividers and collapsible sidebar
 - **Independent font controls** via the `Aa` dropdown: Editor (px), Panel (px), UI scale (%)
