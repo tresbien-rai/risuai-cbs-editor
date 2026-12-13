@@ -66,7 +66,8 @@ One item header per prompt item, in template order. The header extends the v1 la
 - Text fields, as in v1: text (plain, jailbreak, cot, chatML), innerFormat (persona, description, lorebook, postEverything, memory), innerFormat and defaultText (authornote).
 - An item with two populated text fields gets two consecutive headers with the same [i], one per field, as in v1.
 - A text field that exists but is empty gets its section with an empty body, so the empty field comes back.
-- An item with no text field at all (chat, cache) gets one header and a placeholder body "[label]", as in v1. The placeholder is ignored on import.
+- An item with no text field at all (chat, cache, or a text item whose field is missing or not a string) gets one header and a placeholder body "[label]", as in v1. On import, a body that is exactly the placeholder under a header with no (field) is ignored, so the field stays missing (or keeps its value from attrs).
+- A text field whose value happens to equal the placeholder is written with an explicit (field), so it comes back as text.
 - An item with two text fields and no type2 is written like "[7] AUTHORNOTE (innerFormat)". On import, a lone (text), (innerFormat) or (defaultText) is read as the field, not as type2.
 
 Parsing the header: attrs are the last " {...}" after the name that parses as a JSON object. A name may itself contain " {"; if the header ends in the name's closing quote, it is all name. If a " {...}" segment is there but does not parse, the check warns.
@@ -108,8 +109,8 @@ Paths, in this order:
   @extractJson
 
 - The exporter writes a block for every path that exists as a string in the preset, even an empty one.
-- On import, a block sets that path. These paths are never read from PRESET SETTINGS.
-- Missing block: the key is left out, so RisuAI fills its default. The exceptions are mainPrompt, jailbreak and globalNote, which become "". Otherwise RisuAI would quietly restore its own default main prompt and jailbreak (presetTemplate in database.svelte.ts).
+- On import, a block sets that path. These paths are never read from PRESET SETTINGS: if one is there, it is dropped and the check warns.
+- Missing block (or a missing TEXT SETTINGS section): the key is left out, so RisuAI fills its default. The exceptions are mainPrompt, jailbreak and globalNote, which become "". Otherwise RisuAI would quietly restore its own default main prompt and jailbreak (presetTemplate in database.svelte.ts).
 
 
 7. REGEX

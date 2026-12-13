@@ -4405,8 +4405,9 @@ function txItemHeads(it,i){
   for(const k of Object.keys(it))if(!inHdr[k]&&!fs.includes(k))attrs[k]=it[k];
   const base='['+i+'] '+String(it.type).toUpperCase()+(inHdr.type2?' ('+it.type2+')':'')+(inHdr.role?' ['+it.role+']':'')+(inHdr.name?' "'+it.name+'"':'')+(Object.keys(attrs).length?' '+JSON.stringify(attrs):'');
   if(!fs.length)return [{hdr:'--- '+base+' ---',body:'['+pLabel(it)+']',field:null}];
-  const multi=itFields(it).length>1;
-  return fs.map(f=>({hdr:'--- '+base+(multi?' ('+f+')':'')+' ---',body:it[f],field:f}));
+  const multi=itFields(it).length>1,ph='['+pLabel(it)+']';
+  // A text that equals the placeholder gets an explicit (field), so the importer can't mistake it for one
+  return fs.map(f=>({hdr:'--- '+base+(multi||it[f]===ph?' ('+f+')':'')+' ---',body:it[f],field:f}));
 }
 
 function txFenceKey(scripts){
@@ -4525,6 +4526,12 @@ function parseTextV2(txt,fallbackName){
       catch(e){errors.push('PRESET SETTINGS (line '+secs.settings.start+'): '+e.message);}
     }
   }
+  // Text settings come only from TEXT SETTINGS, never from the JSON
+  const inJson=TX_PATHS.filter(k=>txGet(pr,k)!==undefined);
+  if(inJson.length){
+    inJson.forEach(k=>txDel(pr,k));
+    warnings.push('PRESET SETTINGS: '+inJson.map(k=>'"'+k+'"').join(', ')+' ignored there; put text settings in TEXT SETTINGS as "--- @path ---" blocks');
+  }
   if(!pr.name)pr.name=fallbackName;
   if(secs.toggles)pr.customPromptTemplateToggle=body(secs.toggles);
   if(secs.vars)pr.templateDefaultVariables=body(secs.vars);
@@ -4555,10 +4562,12 @@ function parseTextV2(txt,fallbackName){
         items.push(it);
       }
       const fs=isEd(it)?itFields(it):[];
-      const f=field||(fs.length===1?fs[0]:null);
+      // With no (field) in the header, a body that is just the placeholder means the item had no text
+      // field (missing or not a string, which attrs then carry), so nothing is set
+      const f=field||(fs.length===1&&s.body!=='['+pLabel(it)+']'?fs[0]:null);
       if(f&&fs.includes(f))it[f]=s.body;
       else if(f)warnings.push('line '+s.line+': '+type+' items have no "'+f+'" field; its text was ignored');
-      // No field: chat/cache placeholder, ignored
+      // No field: placeholder, ignored
     }
     pr.promptTemplate=items.map(it=>{const c={...it};return c;});
   }
@@ -4571,8 +4580,9 @@ function parseTextV2(txt,fallbackName){
       if(!TX_PATHS.includes(k))warnings.push('line '+s.line+': @'+k+' is not a known text setting; it was set anyway');
       txSet(pr,k,s.body);
     }
-    TX_CORE.forEach(k=>{if(typeof pr[k]!=='string')pr[k]='';});
   }
+  // Even with no TEXT SETTINGS section, so RisuAI doesn't restore its own default main prompt and jailbreak
+  TX_CORE.forEach(k=>{if(typeof pr[k]!=='string')pr[k]='';});
 
   if(secs.regex){
     const rx=[],L=secs.regex.lines;let n=0;
