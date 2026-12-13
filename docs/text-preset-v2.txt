@@ -1,0 +1,208 @@
+RISU TEXT PRESET v2: FORMAT SPEC
+For: RisuAI CBS Editor, "Export TXT" (텍스트로 내보내기) and .txt import
+Source checked: RisuAI main @ b50f29a, editor main as of 2026-12-13
+
+
+1. GOALS
+
+- A .txt that a person or an AI tool can read and edit directly, with no JSON escaping in any text that people actually edit (prompts, CBS, regex patterns, regex output HTML).
+- Lossless: Export TXT, then import the .txt alone, gives back the same preset, field for field.
+- Old Export TXT files (v1) keep importing exactly as they do now.
+- Every import is checked, and problems are reported before anything is replaced.
+
+
+2. FILE LAYOUT
+
+The file is a series of top-level sections. A top-level header is a whole line that matches one of the exact strings below. Any other line, including a prompt line that happens to start with "===", is content.
+
+  === RISU TEXT PRESET v2 ===          (always line 1)
+  === CUSTOM TOGGLES ===
+  === DEFAULT VARIABLES ===
+  === PROMPT TEMPLATE ===
+  === TEXT SETTINGS ===
+  === REGEX ===
+  === PRESET SETTINGS (JSON) ===
+  === IMAGE ===
+
+Sections appear in this order. Any section except the version line may be missing (see each section for what "missing" means). The exporter writes them all except IMAGE when the preset has no image.
+
+Version detection on import:
+- Line 1 is "=== RISU TEXT PRESET v2 ===": parse as v2.
+- Line 1 is "=== RISU TEXT PRESET vN ===" with N > 2: refuse with "made by a newer editor".
+- Anything else: parse with the current v1 parser, unchanged.
+
+
+3. SECTION BODIES (shared rule)
+
+Used by CUSTOM TOGGLES, DEFAULT VARIABLES, each prompt item, and each text setting.
+
+- The exporter writes: header line, the body, then one empty line.
+- The importer takes every line after the header up to the next header, then removes exactly one trailing empty line (the separator). Nothing else is trimmed.
+- So a body that ends in a newline is written with two empty lines after it, and comes back with its newline intact.
+
+This is exact as long as nothing strips trailing blank lines. If an editor or AI tool does strip them, the import check (section 9) reports the item as changed by whitespace only, so it never goes unnoticed.
+
+
+4. CUSTOM TOGGLES and DEFAULT VARIABLES
+
+=== CUSTOM TOGGLES ===
+  Body is customPromptTemplateToggle, raw.
+  Missing section: the preset has no custom toggles.
+
+=== DEFAULT VARIABLES ===
+  Body is templateDefaultVariables, raw (already one key=value per line).
+  Missing section: no default variables.
+
+
+5. PROMPT TEMPLATE
+
+One item header per prompt item, in template order. The header extends the v1 label:
+
+  --- [i] TYPE (type2) [role] "name" {attrs} (field) ---
+
+- [i], TYPE, (type2), [role], "name" and (field): same meaning as v1. Parts that are empty are left out, as in v1.
+- {attrs} is new: a one-line JSON object with every key of the item except type, type2, role, name and the item's text fields. Left out when there are none.
+  Examples: {"depth":2} on cache items, {"rangeStart":-1,"rangeEnd":"end","chatAsOriginalOnSystem":true} on chat items, {"role2":"user"} on typed items. Keys that RisuAI adds in future versions land here automatically.
+- Text fields, as in v1: text (plain, jailbreak, cot, chatML), innerFormat (persona, description, lorebook, postEverything, memory), innerFormat and defaultText (authornote).
+- An item with two populated text fields gets two consecutive headers with the same [i], one per field, as in v1.
+- A text field that exists but is empty gets its section with an empty body, so the empty field comes back.
+- An item with no text field at all (chat, cache) gets one header and a placeholder body "[label]", as in v1. The placeholder is ignored on import.
+- An item with two text fields and no type2 is written like "[7] AUTHORNOTE (innerFormat)". On import, a lone (text), (innerFormat) or (defaultText) is read as the field, not as type2.
+
+Parsing the header: attrs are the last " {...}" after the name that parses as a JSON object. A name may itself contain " {"; if the header ends in the name's closing quote, it is all name. If a " {...}" segment is there but does not parse, the check warns.
+
+The item list is rebuilt from these sections alone. Unlike v1, it does not need a skeleton in PRESET SETTINGS.
+
+Missing section: the preset has no prompt template (free mode). Free mode text is mainPrompt, which lives in TEXT SETTINGS.
+
+Example (from 온세무 30):
+
+  --- [7] CACHE (normal) [all] "💾캐시 포인트 #1" {"text":"","depth":0} ---
+  [💾캐시 포인트 #1]
+
+  --- [12] CHAT (normal) [system] "🆔채팅 로그" {"text":"","rangeStart":0,"rangeEnd":-1,"chatAsOriginalOnSystem":true} ---
+  [🆔채팅 로그]
+
+  These items carry leftover keys (type2, role, an empty "text") that RisuAI does not use for these types. They are kept as-is, so the rebuilt preset is identical.
+
+
+6. TEXT SETTINGS
+
+One block per text-valued setting, using the shared body rule:
+
+  --- @path ---
+  body
+
+Paths, in this order:
+  @mainPrompt
+  @jailbreak
+  @globalNote
+  @promptSettings.assistantPrefill
+  @promptSettings.postEndInnerFormat
+  @autoSuggestPrompt
+  @autoSuggestPrefix
+  @groupTemplate
+  @systemContentReplacement
+  @JinjaTemplate
+  @jsonSchema
+  @extractJson
+
+- The exporter writes a block for every path that exists as a string in the preset, even an empty one.
+- On import, a block sets that path. These paths are never read from PRESET SETTINGS.
+- Missing block: the key is left out, so RisuAI fills its default. The exceptions are mainPrompt, jailbreak and globalNote, which become "". Otherwise RisuAI would quietly restore its own default main prompt and jailbreak (presetTemplate in database.svelte.ts).
+
+
+7. REGEX
+
+One entry per regex script, in list order:
+
+  --- REGEX [i] ---
+  {metadata JSON, one line}
+  <<<IN k
+  pattern lines
+  >>>IN k
+  <<<OUT k
+  output lines
+  >>>OUT k
+
+- Metadata: a one-line JSON object with every key of the script except in and out, with "comment" written first so the line reads naturally. Usually comment, type, ableFlag and flag. The flag string is copied exactly and never rewritten.
+- k is a fence key: 4 hex characters picked once per file by the exporter, re-rolled until no line in any IN or OUT body equals a fence line. All entries in the file share it.
+- Body rule for fences: the body is the lines strictly between the open and close fence lines, joined with newlines. Zero lines and one empty line both mean "". Nothing is trimmed and no separator is removed.
+- Because no body line can equal a fence line with the file's key, an opening fence with that key inside a body means the previous close line went missing. The import stops there instead of swallowing the next script.
+- Regex text is written raw: \s is \s, not \\s. This is the main reason regex does not stay in JSON.
+
+Fences are used here, and the shared rule for prompts, because regex bodies are short, newline-sensitive, and often start or end with a newline. Fences make every newline visible.
+
+Missing section: the preset has no regex scripts.
+
+Example (from 온세무 30):
+
+  --- REGEX [25] ---
+  {"comment":"✂️구분자 입력","type":"editinput","ableFlag":false}
+  <<<IN 3f9a
+  (\/\*|/br)
+  >>>IN 3f9a
+  <<<OUT 3f9a
+
+  ✱
+
+  >>>OUT 3f9a
+
+  The OUT body here is three lines (empty, ✱, empty), which is exactly "\n✱\n".
+
+
+8. PRESET SETTINGS, IMAGE
+
+=== PRESET SETTINGS (JSON) ===
+  Body is everything left in the preset, as pretty-printed JSON (2-space indent). That is everything except: customPromptTemplateToggle, templateDefaultVariables, promptTemplate, regex, image, and the TEXT SETTINGS paths. Mostly model, sampling, separate parameters and fallbacks. name stays here.
+  The body runs until the next top-level header.
+  Missing section: defaults for everything, name "Imported".
+
+=== IMAGE ===
+  Body is the image data URL on one line. Always the last section so tools can skip it.
+  Missing section: if the file's name matches the preset loaded in the editor, keep that preset's image. Otherwise no image.
+
+Header clashes: if any prompt, toggle or text-setting body has a line that the importer would read as a header, Export TXT still saves the file but warns which item it is.
+
+Secrets: the editor never writes openAIKey, proxyKey, forceReplaceUrl, forceReplaceUrl2, textgenWebUIStreamURL or textgenWebUIBlockingURL with values. RisuAI's own export blanks the same fields.
+
+
+9. IMPORT CHECK
+
+Runs on every .txt import, v1 or v2, before the loaded preset is replaced. Errors block the import. Warnings are listed and the user can continue.
+
+Errors:
+- A JSON line that does not parse (item attrs, regex metadata, PRESET SETTINGS), with its line number.
+- A regex fence that is unclosed, mismatched, uses the wrong key, or is opened again before the previous block closed.
+- A version line newer than v2.
+- An unknown item TYPE.
+
+Warnings, regex (using the rules in RisuAI's scripts.ts):
+- IN does not compile with the flags RisuAI will actually use. When ableFlag is false the flag field is ignored and "g" is used. When it is true, <...> tags are removed and any character other than dgimsuvy is dropped.
+  (Catches the 온세무 30 "---" output regex: "***" does not compile, and RisuAI skips it silently.)
+- ableFlag is false but flag is not empty: "these flags are ignored".
+  (온세무 30 has several, for example <move_top><order 1> on "✍️ 출력".)
+- An unknown action tag. Known: cbs, move_top, move_bottom, repeat_back, inject, no_end_nl, order N.
+- type is not one of editinput, editoutput, editprocess, editdisplay, disabled.
+- Unbalanced CBS braces or blocks in OUT, using the editor's existing CBS checks.
+
+Warnings, general:
+- Unbalanced CBS in any prompt item or text setting.
+- The attrs segment in an item header did not parse and was read as part of the name.
+
+Change summary (shown after the check, compared with the preset loaded in the editor, if any; key order is ignored):
+- Counts of prompt items, text settings and regex scripts that were added, removed, changed, or changed by whitespace only.
+- Which top-level settings keys changed.
+
+
+10. OUT OF SCOPE FOR THIS DRAFT
+
+- A regex editing panel in the editor UI (next step after this format).
+- Character cards (.charx / .png). The same section rules would apply to text fields, lorebook entries, regex and trigger scripts, with assets listed by name and kept from the loaded card.
+- Korean UI strings.
+
+
+11. DECIDED
+
+- IMAGE: always written for presets (it is only the icon). An include-image option is for character cards later.
+- Regex headers do not repeat the comment. The comment is the first key of the metadata line. Revisit after use.

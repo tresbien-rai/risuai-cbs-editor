@@ -14,8 +14,9 @@ A browser-based editor for [RisuAI](https://risuai.net) Curly Braces Syntax (CBS
 
 ### Preset I/O
 - **Import/Export** supporting `.risup`, `.risupreset`, and `.json` formats with full round-trip preservation; **Export** saves `.risup`
-- **Export TXT** saves the whole preset as an editable `.txt`: the Custom Toggles source, each prompt item as a labeled section with raw CBS, and a final block with the preset's other settings. **Import** that `.txt` (after editing it yourself or with an AI) and it becomes the full preset again. Edited, reordered, renamed and newly added `--- [n] TYPE ... ---` sections all come through
-- Text files without the settings block (from older versions) are merged into the loaded preset after a summary of updated, added and removed items, or, with nothing loaded, become a preset with RisuAI's default settings
+- **Export TXT** saves the whole preset as an editable `.txt` (format v2, see [`docs/text-preset-v2.txt`](docs/text-preset-v2.txt)). Everything people edit is written as plain text with no JSON escaping: the Custom Toggles source, default variables, each prompt item, text settings like the prefill, and every regex script, whose IN and OUT go between fence lines (`<<<IN 3f9a` ... `>>>IN 3f9a`) so backslashes and newlines stay exactly as RisuAI sees them. Model and sampling settings follow as readable JSON, and the icon comes last. **Import** that `.txt` (after editing it yourself or with an AI) and it becomes the full preset again
+- **Import check**: every `.txt` import is checked before it replaces anything. Broken structure (bad JSON, an unclosed regex fence) stops the import with the line number. Warnings list regex patterns that don't compile (RisuAI skips those silently), custom flags that are ignored because the custom flag switch is off, unknown flag tags, and unbalanced CBS in prompts and regex output, together with a summary of what changes from the loaded preset
+- Older `.txt` exports (v1) still import: with their settings block they become the full preset (and get the same check); without it they are merged into the loaded preset after a summary of updated, added and removed items, or, with nothing loaded, become a preset with RisuAI's default settings
 - **Typed prompt slot editing** for Persona, Description, Lorebook, Author Note, Memory, and Post Everything (edits the `innerFormat` field; Author Note also exposes `defaultText` via a field switcher)
 
 ### Control Panel
@@ -43,7 +44,7 @@ Open `index.html` in any modern browser. No server, build step, or installation 
 4. Adjust toggles in the **Panel** tab to see how CBS conditionals resolve in real time. Values in the **Vars** tab act as the preset's default variables (what `{{getvar}}` returns when a variable hasn't been set)
 5. Open the **CBS Reference** drawer for searchable documentation on every supported function and block
 6. Click **Export** to save the preset as `.risup`, or **Export TXT** to get an editable text version
-7. To bring an edited `.txt` back (for example, after refining it with an AI), just **Import** it. Keep the `--- [n] ... ---` header lines and the `=== PRESET SETTINGS ===` block intact: the headers match sections back to prompt items, and the settings block restores everything else
+7. To bring an edited `.txt` back (for example, after refining it with an AI), just **Import** it. Keep the `=== ... ===` and `--- ... ---` header lines, the regex metadata lines and the `<<<` / `>>>` fence lines intact; edit the text between them. Giving an AI [`docs/text-preset-v2.txt`](docs/text-preset-v2.txt) along with the export tells it these rules
 
 ## CBS Syntax Reference
 

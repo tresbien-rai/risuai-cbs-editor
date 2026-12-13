@@ -4369,46 +4369,345 @@ function buildExport(){
   return p;
 }
 
-// Everything in the preset except what the text sections carry (item texts, toggles and,
-// without a template, the main prompt), so importing the .txt alone rebuilds the full preset.
-function flatSettings(){
-  if(!S.preset)return null;
-  const p=JSON.parse(JSON.stringify(buildExport()));
-  delete p.customPromptTemplateToggle;
-  if(p.promptTemplate&&p.promptTemplate.length){
-    // Blank rather than delete, so fields that existed (even empty) still exist after import
-    p.promptTemplate.forEach(it=>{if(isEd(it))itFields(it).forEach(f=>{if(f in it)it[f]='';});});
-  }else delete p.mainPrompt;
-  return p;
+// ============================================================
+// Export TXT, format v2 ("Risu Text Preset v2")
+// Every text people edit (prompt items, text settings, regex IN/OUT) is written raw, with no
+// JSON escaping; everything else stays JSON. Importing the .txt alone rebuilds the preset.
+// ============================================================
+const TX_VER='=== RISU TEXT PRESET v2 ===';
+const TX_SEC={toggles:'=== CUSTOM TOGGLES ===',vars:'=== DEFAULT VARIABLES ===',tpl:'=== PROMPT TEMPLATE ===',text:'=== TEXT SETTINGS ===',regex:'=== REGEX ===',settings:'=== PRESET SETTINGS (JSON) ===',image:'=== IMAGE ==='};
+const TX_HEADS=Object.values(TX_SEC);
+// Text-valued settings written as "--- @path ---" sections, in this order
+const TX_PATHS=['mainPrompt','jailbreak','globalNote','promptSettings.assistantPrefill','promptSettings.postEndInnerFormat','autoSuggestPrompt','autoSuggestPrefix','groupTemplate','systemContentReplacement','JinjaTemplate','jsonSchema','extractJson'];
+// When missing, these become "" rather than RisuAI's defaults (its default main prompt and jailbreak)
+const TX_CORE=['mainPrompt','jailbreak','globalNote'];
+// RisuAI's own preset export blanks the same fields
+const TX_SECRETS=['openAIKey','proxyKey','forceReplaceUrl','forceReplaceUrl2','textgenWebUIStreamURL','textgenWebUIBlockingURL'];
+const TX_ITEM_HDR=/^--- \[(\d+)\] ([A-Za-z0-9_]+)(?: \(([^)]*)\))?(?: \[([^\]]*)\])?(.*?)(?: \((text|innerFormat|defaultText)\))? ---$/;
+const TX_TEXT_HDR=/^--- @([A-Za-z0-9_.]+) ---$/;
+const TX_RX_HDR=/^--- REGEX \[(\d+)\] ---$/;
+const TX_FENCE=/^(<<<|>>>)(IN|OUT) ([0-9a-f]{4})$/;
+
+const txGet=(o,p)=>p.split('.').reduce((a,k)=>a==null?undefined:a[k],o);
+function txSet(o,p,v){const ks=p.split('.');let a=o;for(let i=0;i<ks.length-1;i++){if(a[ks[i]]==null||typeof a[ks[i]]!=='object')a[ks[i]]={};a=a[ks[i]];}a[ks[ks.length-1]]=v;}
+function txDel(o,p){const ks=p.split('.');let a=o;for(let i=0;i<ks.length-1;i++){a=a==null?undefined:a[ks[i]];if(a==null)return;}delete a[ks[ks.length-1]];}
+const txStr=v=>typeof v==='string'&&v.length>0;
+
+// Header label for prompt item i. type2/role/name go in the header only as non-empty strings;
+// anything else about the item (cache depth, chat range, role2, unknown keys) goes in {attrs}.
+function txItemHeads(it,i){
+  const fs=isEd(it)?itFields(it).filter(f=>typeof it[f]==='string'):[];
+  const inHdr={type:1};
+  if(txStr(it.type2))inHdr.type2=1;
+  if(txStr(it.role))inHdr.role=1;
+  if(txStr(it.name))inHdr.name=1;
+  const attrs={};
+  for(const k of Object.keys(it))if(!inHdr[k]&&!fs.includes(k))attrs[k]=it[k];
+  const base='['+i+'] '+String(it.type).toUpperCase()+(inHdr.type2?' ('+it.type2+')':'')+(inHdr.role?' ['+it.role+']':'')+(inHdr.name?' "'+it.name+'"':'')+(Object.keys(attrs).length?' '+JSON.stringify(attrs):'');
+  if(!fs.length)return [{hdr:'--- '+base+' ---',body:'['+pLabel(it)+']',field:null}];
+  const multi=itFields(it).length>1;
+  return fs.map(f=>({hdr:'--- '+base+(multi?' ('+f+')':'')+' ---',body:it[f],field:f}));
 }
 
-function flattenPreset(){
-  saveEdit();
-  const parts=[];
-  const settings=flatSettings();
-  const withSettings=()=>{if(settings)parts.push(FLAT_SETTINGS+'\n'+JSON.stringify(settings));return parts.join('\n\n');};
-  if(S.panelText&&S.panelText.trim()){
-    parts.push(FLAT_TOGGLES+'\n'+S.panelText.trim());
+function txFenceKey(scripts){
+  const lines=new Set();
+  scripts.forEach(s=>['in','out'].forEach(k=>{if(typeof s[k]==='string')s[k].split('\n').forEach(l=>lines.add(l));}));
+  for(;;){
+    const k=Math.floor(Math.random()*65536).toString(16).padStart(4,'0');
+    if(!['<<<IN','>>>IN','<<<OUT','>>>OUT'].some(f=>lines.has(f+' '+k)))return k;
   }
-  if(!S.promptTemplate.length){parts.push(FLAT_PROMPT+'\n'+ed.value);return withSettings();}
-  S.promptTemplate.forEach((it,i)=>{
-    const baseLabel='['+i+'] '+it.type.toUpperCase()+(it.type2?' ('+it.type2+')':'')+(it.role?' ['+it.role+']':'')+(it.name?' "'+it.name+'"':'');
-    if(isEd(it)){
-      const fs=itFields(it);
-      const populated=fs.filter(f=>it[f]&&it[f].length>0);
-      if(populated.length===0){
-        parts.push('--- '+baseLabel+' ---\n['+pLabel(it)+']');
-      }else{
-        populated.forEach(f=>{
-          const suffix=fs.length>1?' ('+f+')':'';
-          parts.push('--- '+baseLabel+suffix+' ---\n'+it[f]);
-        });
-      }
-    }else{
-      parts.push('--- '+baseLabel+' ---\n['+pLabel(it)+']');
-    }
+}
+
+// Returns {txt, clashes}: clashes lists bodies with a line the importer would read as a header
+function textifyPreset(){
+  saveEdit();
+  const p=JSON.parse(JSON.stringify(buildExport()));
+  TX_SECRETS.forEach(k=>{if(k in p)p[k]='';});
+  const out=[TX_VER,''],clashes=[];
+  const sec=(h,body,where)=>{
+    if(body.split('\n').some(l=>TX_HEADS.includes(l)||TX_ITEM_HDR.test(l)||TX_TEXT_HDR.test(l)||TX_RX_HDR.test(l)||l===TX_VER))clashes.push(where);
+    out.push(h,body,'');
+  };
+  if(typeof p.customPromptTemplateToggle==='string')sec(TX_SEC.toggles,p.customPromptTemplateToggle,'Custom Toggles');
+  if(typeof p.templateDefaultVariables==='string')sec(TX_SEC.vars,p.templateDefaultVariables,'Default Variables');
+  if(Array.isArray(p.promptTemplate)){
+    out.push(TX_SEC.tpl,'');
+    p.promptTemplate.forEach((it,i)=>txItemHeads(it,i).forEach(s=>sec(s.hdr,s.body,'item ['+i+']')));
+  }
+  const tp=TX_PATHS.filter(k=>typeof txGet(p,k)==='string');
+  if(tp.length){
+    out.push(TX_SEC.text,'');
+    tp.forEach(k=>sec('--- @'+k+' ---',txGet(p,k),'@'+k));
+  }
+  if(Array.isArray(p.regex)){
+    out.push(TX_SEC.regex,'');
+    const key=txFenceKey(p.regex);
+    p.regex.forEach((s,i)=>{
+      const meta={};
+      if('comment' in s)meta.comment=s.comment;
+      for(const k of Object.keys(s))if(k!=='comment'&&!((k==='in'||k==='out')&&typeof s[k]==='string'))meta[k]=s[k];
+      out.push('--- REGEX ['+i+'] ---',JSON.stringify(meta));
+      ['in','out'].forEach(f=>{
+        const F=f.toUpperCase(),v=typeof s[f]==='string'?s[f]:'';
+        out.push('<<<'+F+' '+key);
+        if(v!=='')out.push(...v.split('\n'));
+        out.push('>>>'+F+' '+key);
+      });
+      out.push('');
+    });
+  }
+  const img=p.image;
+  ['customPromptTemplateToggle','templateDefaultVariables','promptTemplate','regex','image'].forEach(k=>delete p[k]);
+  tp.forEach(k=>txDel(p,k));
+  out.push(TX_SEC.settings,JSON.stringify(p,null,2),'');
+  if(typeof img==='string'&&img)out.push(TX_SEC.image,img,'');
+  return {txt:out.join('\n'),clashes};
+}
+
+// Split lines into {hdr, line, body} using isHdr; one trailing empty line (the separator) is dropped
+function txSplit(lines,start,isHdr){
+  const res=[];let cur=null;
+  const fin=()=>{if(cur){if(cur.lines.length&&cur.lines[cur.lines.length-1]==='')cur.lines.pop();cur.body=cur.lines.join('\n');res.push(cur);}};
+  lines.forEach((l,n)=>{
+    if(isHdr(l)){fin();cur={hdr:l,line:start+n+1,lines:[]};}
+    else if(cur)cur.lines.push(l);
+    else if(l.trim())res.stray=(res.stray||[]).concat(start+n+1);
   });
-  return withSettings();
+  fin();
+  return res;
+}
+// Header text after "[role]": ' "name"', ' {attrs}', or both. The name is lazy, so attrs is the
+// last " {...}" that parses as a JSON object; if none parses, it is all name.
+function txNameAttrs(rest){
+  if(!rest)return {};
+  if(rest.startsWith(' {')){try{const a=JSON.parse(rest.slice(1));if(a&&typeof a==='object'&&!Array.isArray(a))return {attrs:a};}catch(e){}}
+  if(rest.startsWith(' "')){
+    for(let k=rest.lastIndexOf('" {');k>0;k=rest.lastIndexOf('" {',k-1)){
+      try{const a=JSON.parse(rest.slice(k+2));if(a&&typeof a==='object'&&!Array.isArray(a))return {name:rest.slice(2,k),attrs:a};}catch(e){}
+    }
+    if(rest.endsWith('"'))return {name:rest.slice(2,-1)};
+    const k=rest.lastIndexOf('" {');
+    if(k>0)return {name:rest.slice(2,k),badAttrs:true};
+  }
+  return {bad:true};
+}
+
+// Parse a v2 file into a preset. Returns {pr, errors[], warnings[]} (errors block the import).
+function parseTextV2(txt,fallbackName){
+  const lines=txt.replace(/^﻿/,'').replace(/\r\n?/g,'\n').split('\n');
+  const errors=[],warnings=[];
+  // Top-level split. Inside REGEX, fenced bodies are opaque, so a body line can't end the section.
+  const secs={};let cur=null,fence=null,fenceErr=null;
+  lines.forEach((l,n)=>{
+    if(n===0)return;
+    if(fence){
+      if(l===fence)fence=null;
+      else{const f=TX_FENCE.exec(l);if(f&&f[1]==='<<<'&&fence.endsWith(' '+f[3])&&!fenceErr)fenceErr='line '+(n+1)+': "'+l+'" opens before "'+fence+'" closed the previous block';}
+      cur.lines.push(l);return;
+    }
+    if(cur&&cur.key==='regex'){const m=TX_FENCE.exec(l);if(m&&m[1]==='<<<'){fence='>>>'+m[2]+' '+m[3];cur.lines.push(l);return;}}
+    const key=Object.keys(TX_SEC).find(k=>TX_SEC[k]===l);
+    if(key){
+      if(secs[key])errors.push('line '+(n+1)+': "'+l+'" appears twice');
+      cur=secs[key]={key,start:n+1,lines:[]};return;
+    }
+    if(cur)cur.lines.push(l);
+  });
+  if(fenceErr)errors.push('REGEX '+fenceErr);
+  if(fence)errors.push('REGEX: a fence opened but never closed (expected "'+fence+'")');
+  const pr={};
+  const body=s=>{const ls=s.lines.slice();if(ls.length&&ls[ls.length-1]==='')ls.pop();return ls.join('\n');};
+
+  if(secs.settings){
+    const raw=secs.settings.lines.join('\n').trim();
+    if(raw){
+      try{const v=JSON.parse(raw);if(v&&typeof v==='object'&&!Array.isArray(v))Object.assign(pr,v);else errors.push('PRESET SETTINGS is not a JSON object');}
+      catch(e){errors.push('PRESET SETTINGS (line '+secs.settings.start+'): '+e.message);}
+    }
+  }
+  if(!pr.name)pr.name=fallbackName;
+  if(secs.toggles)pr.customPromptTemplateToggle=body(secs.toggles);
+  if(secs.vars)pr.templateDefaultVariables=body(secs.vars);
+
+  if(secs.tpl){
+    const items=[];
+    const parts=txSplit(secs.tpl.lines,secs.tpl.start,l=>TX_ITEM_HDR.test(l));
+    if(parts.stray)warnings.push('PROMPT TEMPLATE: text before the first item header was ignored (line '+parts.stray[0]+')');
+    for(const s of parts){
+      const m=TX_ITEM_HDR.exec(s.hdr);
+      const type=KNOWN_TYPES.find(t=>t.toLowerCase()===m[2].toLowerCase());
+      if(!type){errors.push('line '+s.line+': unknown item type '+m[2]);continue;}
+      const na=txNameAttrs(m[5]);
+      if(na.bad){errors.push('line '+s.line+': could not read the item header');continue;}
+      if(na.badAttrs)warnings.push('line '+s.line+': the {...} part of the header is not valid JSON, so it was read as part of the name');
+      let type2=m[3],field=m[6]||null;
+      // "[i] AUTHORNOTE (innerFormat)" with no type2: the field lands in the type2 slot
+      if(!field&&type2!=null&&/^(text|innerFormat|defaultText)$/.test(type2)&&m[4]==null&&!m[5]){field=type2;type2=undefined;}
+      const idx=parseInt(m[1]);
+      let it=items.length&&items[items.length-1]._idx===idx&&field&&items[items.length-1].type===type?items[items.length-1]:null;
+      if(!it){
+        it={type};
+        if(type2!=null)it.type2=type2;
+        if(m[4]!=null)it.role=m[4];
+        if(na.name!=null)it.name=na.name;
+        if(na.attrs)Object.assign(it,na.attrs);
+        Object.defineProperty(it,'_idx',{value:idx,enumerable:false,writable:true});
+        items.push(it);
+      }
+      const fs=isEd(it)?itFields(it):[];
+      const f=field||(fs.length===1?fs[0]:null);
+      if(f&&fs.includes(f))it[f]=s.body;
+      else if(f)warnings.push('line '+s.line+': '+type+' items have no "'+f+'" field; its text was ignored');
+      // No field: chat/cache placeholder, ignored
+    }
+    pr.promptTemplate=items.map(it=>{const c={...it};return c;});
+  }
+
+  if(secs.text){
+    const parts=txSplit(secs.text.lines,secs.text.start,l=>TX_TEXT_HDR.test(l));
+    if(parts.stray)warnings.push('TEXT SETTINGS: text before the first @ header was ignored (line '+parts.stray[0]+')');
+    for(const s of parts){
+      const k=TX_TEXT_HDR.exec(s.hdr)[1];
+      if(!TX_PATHS.includes(k))warnings.push('line '+s.line+': @'+k+' is not a known text setting; it was set anyway');
+      txSet(pr,k,s.body);
+    }
+    TX_CORE.forEach(k=>{if(typeof pr[k]!=='string')pr[k]='';});
+  }
+
+  if(secs.regex){
+    const rx=[],L=secs.regex.lines;let n=0;
+    const ln=()=>secs.regex.start+n+1;
+    const skipBlank=()=>{while(n<L.length&&L[n].trim()==='')n++;};
+    skipBlank();
+    while(n<L.length){
+      const h=TX_RX_HDR.exec(L[n]);
+      if(!h){errors.push('line '+ln()+': expected "--- REGEX [n] ---", found "'+L[n].slice(0,60)+'"');break;}
+      const hl=ln();n++;skipBlank();
+      let meta;
+      try{meta=JSON.parse(L[n]);if(!meta||typeof meta!=='object'||Array.isArray(meta))throw new Error('not a JSON object');}
+      catch(e){errors.push('line '+ln()+': regex metadata: '+e.message);break;}
+      n++;
+      const s={...meta};let ok=true;
+      for(const F of ['IN','OUT']){
+        skipBlank();
+        const m=TX_FENCE.exec(L[n]||'');
+        if(!m||m[1]!=='<<<'||m[2]!==F){errors.push('line '+ln()+': regex at line '+hl+' expected "<<<'+F+' key"');ok=false;break;}
+        const close='>>>'+F+' '+m[3];n++;
+        const start=n;
+        while(n<L.length&&L[n]!==close)n++;
+        if(n>=L.length){errors.push('regex at line '+hl+': "'+close+'" not found');ok=false;break;}
+        const v=L.slice(start,n).join('\n');n++;
+        const k=F.toLowerCase();
+        if(!(k in meta))s[k]=v;
+      }
+      if(!ok)break;
+      // Keep RisuAI's key order: comment, in, out, then the rest
+      const o={};if('comment' in s)o.comment=s.comment;o.in=s.in;o.out=s.out;
+      for(const k of Object.keys(s))if(!(k in o))o[k]=s[k];
+      rx.push(o);
+      skipBlank();
+    }
+    pr.regex=rx;
+  }
+
+  if(secs.image){const v=secs.image.lines.find(l=>l.trim());if(v)pr.image=v.trim();}
+  return {pr,errors,warnings,hasImage:!!secs.image};
+}
+
+// ============================================================
+// Import check: runs on every .txt import that rebuilds a whole preset (v2, and v1 with settings)
+// ============================================================
+const RX_TYPES=['editinput','editoutput','editprocess','editdisplay','disabled'];
+const RX_ACTIONS=['cbs','move_top','move_bottom','repeat_back','inject','no_end_nl'];
+function cbsIssues(text){
+  const keep=['_diag','_slash','_stray','_blocks','_active'].map(k=>highlightCBS[k]);
+  highlightCBS(text);
+  const r={unclosed:highlightCBS._diag.slice(),stray:highlightCBS._stray.slice()};
+  ['_diag','_slash','_stray','_blocks','_active'].forEach((k,i)=>highlightCBS[k]=keep[i]);
+  return r;
+}
+function cbsWarn(where,text,warnings){
+  if(typeof text!=='string'||!text.includes('{{')&&!text.includes('}}'))return;
+  const r=cbsIssues(text),bits=[];
+  if(r.unclosed.length)bits.push('unclosed '+r.unclosed.slice(0,3).map(d=>'{{'+d.tag+'}} line '+d.line).join(', '));
+  if(r.stray.length)bits.push('no matching opener '+r.stray.slice(0,3).map(d=>(d.tag?'{{'+d.tag+'}}':'}}')+' line '+d.line).join(', '));
+  if(bits.length)warnings.push(where+': CBS '+bits.join('; '));
+}
+// Mirrors RisuAI scripts.ts: flags only count when ableFlag is on; <...> tags are actions
+function rxEffective(s){
+  if(!s.ableFlag)return {flag:'g',actions:[],orders:[]};
+  let raw=s.flag||'g';const actions=[],orders=[];
+  if(raw.includes('<'))raw=raw.replace(/<(.+?)>/g,(v,p1)=>{p1.split(',').map(x=>x.trim()).forEach(m=>{if(m.startsWith('order '))orders.push(m);else actions.push(m);});return '';});
+  let flag=raw.trim().replace(/[^dgimsuvy]/g,'');
+  flag=flag.split('').filter((v,i,a)=>a.indexOf(v)===i).join('');
+  if(actions.includes('move_top')||actions.includes('move_bottom'))flag=flag.replace('g','');
+  if(!flag)flag='u';
+  return {flag,actions,orders};
+}
+function checkPreset(pr,warnings){
+  (pr.promptTemplate||[]).forEach((it,i)=>{if(isEd(it))itFields(it).forEach(f=>cbsWarn('item ['+i+'] "'+pLabel(it)+'"'+(itFields(it).length>1?' ('+f+')':''),it[f],warnings));});
+  TX_PATHS.forEach(k=>cbsWarn('@'+k,txGet(pr,k),warnings));
+  (pr.regex||[]).forEach((s,i)=>{
+    const lab='regex ['+i+'] "'+(s.comment||'')+'"';
+    if(!RX_TYPES.includes(s.type))warnings.push(lab+': unknown type "'+s.type+'"');
+    if(!s.ableFlag&&s.flag&&s.flag.trim())warnings.push(lab+': custom flag is off, so "'+s.flag+'" is ignored and "g" is used');
+    const e=rxEffective(s);
+    e.actions.filter(a=>!RX_ACTIONS.includes(a)).forEach(a=>warnings.push(lab+': unknown flag tag <'+a+'>'));
+    e.orders.filter(o=>!/^order -?\d+$/.test(o)).forEach(o=>warnings.push(lab+': <'+o+'> is not a whole number'));
+    if(s.type!=='disabled'&&typeof s.in==='string'&&!(e.actions.includes('cbs')&&s.in.includes('{{'))){
+      try{new RegExp(s.in,e.flag);}catch(err){warnings.push(lab+': IN does not compile, so RisuAI skips this script ('+err.message.replace(/^Invalid regular expression: /,'')+')');}
+    }
+    cbsWarn(lab+' OUT',s.out,warnings);
+  });
+}
+// What a whole-preset import changes, compared with the preset loaded in the editor
+function txSummary(next,prev){
+  if(!prev)return [];
+  // Key order doesn't matter to RisuAI, so compare with keys sorted
+  const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.keys(v).sort().reduce((o,k)=>(o[k]=canon(v[k]),o),{}):v;
+  const J=v=>JSON.stringify(canon(v===undefined?null:v)),W=v=>J(v).replace(/\\[nrt]|\s/g,'');
+  const cmp=(a,b,name)=>{
+    a=a||[];b=b||[];const c={changed:0,ws:0};
+    for(let i=0;i<Math.min(a.length,b.length);i++){if(J(a[i])!==J(b[i])){if(W(a[i])===W(b[i]))c.ws++;else c.changed++;}}
+    const bits=[];
+    if(c.changed)bits.push(c.changed+' changed');
+    if(c.ws)bits.push(c.ws+' whitespace only');
+    if(a.length>b.length)bits.push((a.length-b.length)+' added');
+    if(b.length>a.length)bits.push((b.length-a.length)+' removed');
+    return bits.length?name+': '+bits.join(', '):null;
+  };
+  const out=[cmp(next.promptTemplate,prev.promptTemplate,'Prompt items'),cmp(next.regex,prev.regex,'Regex scripts')];
+  const tc=TX_PATHS.filter(k=>J(txGet(next,k))!==J(txGet(prev,k)));
+  if(tc.length)out.push('Text settings: '+tc.map(k=>'@'+k).join(', '));
+  const skip=new Set(['promptTemplate','regex','promptSettings',...TX_SECRETS]);
+  const keys=[...new Set([...Object.keys(next),...Object.keys(prev)])].filter(k=>!skip.has(k)&&J(next[k])!==J(prev[k]));
+  const ps=Object.keys({...(next.promptSettings||{}),...(prev.promptSettings||{})}).filter(k=>!TX_PATHS.includes('promptSettings.'+k)&&J((next.promptSettings||{})[k])!==J((prev.promptSettings||{})[k]));
+  ps.forEach(k=>keys.push('promptSettings.'+k));
+  if(keys.length)out.push('Other settings: '+keys.slice(0,8).join(', ')+(keys.length>8?' and '+(keys.length-8)+' more':''));
+  return out.filter(Boolean);
+}
+// Shows the check result; returns true if the import should go ahead
+function confirmChecked(pr,errors,warnings){
+  const cap=(a,n)=>a.slice(0,n).map(x=>'- '+x).join('\n')+(a.length>n?'\n- ...and '+(a.length-n)+' more (see the browser console)':'');
+  if(errors.length||warnings.length)console.warn('Text import check for "'+pr.name+'"\n'+errors.map(e=>'ERROR '+e).concat(warnings.map(w=>'WARN '+w)).join('\n'));
+  if(errors.length){alert('Import stopped. Fix these in the .txt and import again:\n\n'+cap(errors,12));return false;}
+  const sum=txSummary(pr,S.preset?buildExport():null);
+  if(!warnings.length&&!sum.length)return confirmDiscard(pr.name);
+  let msg='Import "'+pr.name+'"?';
+  if(sum.length)msg+='\n\nChanges from the loaded preset:\n'+cap(sum,8);
+  if(warnings.length)msg+='\n\nWarnings ('+warnings.length+'):\n'+cap(warnings,10);
+  if(S.dirty)msg+='\n\nYour unexported changes to "'+S.presetName+'" will be discarded.';
+  return confirm(msg);
+}
+function importTextV2(txt,fileName){
+  const first=txt.replace(/^﻿/,'').split(/\r?\n/,1)[0];
+  const v=/^=== RISU TEXT PRESET v(\d+) ===$/.exec(first);
+  if(v&&parseInt(v[1])>2)throw new Error('This file was made by a newer version of the editor (format v'+v[1]+')');
+  const fallbackName=fileName.replace(/\.txt$/i,'')||'Text Import';
+  const {pr,errors,warnings,hasImage}=parseTextV2(txt,fallbackName);
+  if(!hasImage&&S.preset&&S.preset.image&&S.preset.name===pr.name)pr.image=S.preset.image;
+  if(!errors.length)checkPreset(pr,warnings);
+  if(confirmChecked(pr,errors,warnings)){S.dirty=false;loadPreset(pr);}
 }
 
 // ============================================================
@@ -4416,7 +4715,7 @@ function flattenPreset(){
 // ============================================================
 const FLAT_TOGGLES='=== CUSTOM TOGGLES ===', FLAT_PROMPT='=== PROMPT ===';
 const FLAT_SETTINGS='=== PRESET SETTINGS (JSON; keep this block so importing the .txt restores the full preset) ===';
-// Mirrors the label built in flattenPreset: [i] TYPE (type2) [role] "name" (field)
+// v1 Export TXT label: [i] TYPE (type2) [role] "name" (field). v1 files still import through parseFlat
 const FLAT_HDR=/^--- \[(\d+)\] ([A-Za-z0-9_]+)(?: \(([^)]*)\))?(?: \[([^\]]*)\])?(?: "(.*)")?(?: \((text|innerFormat|defaultText)\))? ---$/;
 // Export TXT upper-cases the type; map it back to RisuAI's casing
 const KNOWN_TYPES=['plain','jailbreak','cot','chatML','persona','description','lorebook','postEverything','memory','authornote','chat','cache'];
@@ -4531,7 +4830,8 @@ function importFlat(txt,fileName){
     if(out.length)pr.promptTemplate=out;else delete pr.promptTemplate;
     if(fp.panel!=null)pr.customPromptTemplateToggle=fp.panel;
     if(!fp.items.length&&fp.prompt!=null)pr.mainPrompt=fp.prompt;
-    if(confirmDiscard(pr.name))loadPreset(pr);
+    const warnings=[];checkPreset(pr,warnings);
+    if(confirmChecked(pr,[],warnings)){S.dirty=false;loadPreset(pr);}
     return;
   }
   const noSettings=fp.settingsError?'The preset settings block could not be read':'This text has no preset settings block';
@@ -4618,7 +4918,11 @@ _('fIn').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
   const prev=S.preset;
   try{
-    if(/\.txt$/i.test(f.name))importFlat(await f.text(),f.name);
+    if(/\.txt$/i.test(f.name)){
+      const t=await f.text();
+      if(/^\uFEFF?=== RISU TEXT PRESET v\d+ ===\r?$/m.test(t.split('\n',1)[0]))importTextV2(t,f.name);
+      else importFlat(t,f.name);
+    }
     else{
       const pr=await importRisuPreset(await f.arrayBuffer(),f.name);
       if(confirmDiscard(pr.name||f.name))loadPreset(pr);
@@ -4639,10 +4943,11 @@ _('bExp').addEventListener('click',async()=>{
 });
 
 _('bFlat').addEventListener('click',()=>{
-  const txt=flattenPreset();
+  const {txt,clashes}=textifyPreset();
   downloadBlob(new TextEncoder().encode(txt),(S.fileBase||S.presetName||'preset')+'.txt');
   S.dirty=false;
-  toast('Exported .txt');
+  if(clashes.length)toast('Exported .txt, but '+clashes.slice(0,3).join(', ')+' has a line that looks like a section header; it may not import back as-is',true);
+  else toast('Exported .txt');
 });
 
 // ============================================================
