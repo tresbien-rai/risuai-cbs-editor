@@ -191,6 +191,11 @@ html,body{height:100%;overflow:hidden;background:var(--bg0);color:var(--fg);font
 .dd-wrap{position:relative;display:inline-block}
 .dd-menu{position:absolute;top:calc(100% + 4px);right:0;background:var(--bg1);border:1px solid var(--border);border-radius:4px;padding:6px 8px;display:none;flex-direction:column;gap:5px;z-index:100;box-shadow:0 4px 12px rgba(0,0,0,.3);min-width:140px}
 .dd-menu.open{display:flex}
+.dd-menu.dd-left{left:0;right:auto}
+.dd-item{display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:none;border:1px solid transparent;border-radius:3px;padding:5px 6px;cursor:pointer;font-family:inherit;color:var(--fg);text-align:left;white-space:nowrap}
+.dd-item:hover,.dd-item:focus-visible{background:var(--bg2);border-color:var(--border)}
+.dd-item b{font-size:var(--us10);font-weight:600;color:var(--accent)}
+.dd-item span{font-size:var(--us9);color:var(--fg3)}
 .dd-row{display:flex;align-items:center;justify-content:space-between;gap:10px;white-space:nowrap}
 .dd-lbl{color:var(--fg2);font-size:var(--us10);font-weight:500}
 
@@ -303,6 +308,12 @@ html,body{height:100%;overflow:hidden;background:var(--bg0);color:var(--fg);font
     <button class="hb" id="bImp">Import</button>
     <button class="hb g" id="bExp" title="Export the preset as .risup">Export</button>
     <button class="hb" id="bFlat" title="Export the preset as editable text (.txt). Import the .txt to turn it back into the preset">Export TXT</button>
+    <div class="dd-wrap"><button class="hb" id="bSkill" title="Export the CBS Reference for AI assistants">AI Reference &#9662;</button>
+      <div class="dd-menu dd-left" id="ddSkill">
+        <button class="dd-item" id="bSkillZip"><b>Agent Skill (.zip)</b><span>For apps that install skills</span></button>
+        <button class="dd-item" id="bSkillMd"><b>Single file (.md)</b><span>For project knowledge, instructions or a chat attachment</span></button>
+      </div>
+    </div>
     <input type="file" id="fIn" accept=".json,.risupreset,.risup,.preset,.txt" style="display:none">
     <div class="hsep"></div>
     <span class="hl">{{char}}</span>
@@ -321,6 +332,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg0);color:var(--fg);font
     <button class="hb" id="bRoll" title="Re-roll randomness (simulates a new request)">&#127922;</button>
     <button class="hb" id="bRef" title="Toggle CBS reference">&#x1F4D6;</button>
     <button class="hb" id="bTheme" title="Toggle light/dark mode">&#9788;</button>
+    <button class="hb" id="bLang" lang="ko">&#xD55C;</button>
   </div>
 
   <div class="main" id="ma">
@@ -3705,6 +3717,213 @@ function createCBSParser(config){
 }
 // ==== CBS-CORE END ====
 
+// ============================================================
+// UI language (English / Korean). Strings are looked up by their English text, so anything
+// without a translation shows in English. Placeholders are {0}, {1}, ...
+// The CBS Reference entries, the .txt format and RisuAI's own names (item types, setting
+// keys) stay in English.
+// ============================================================
+const LANG_KEY='cbsEditor.lang';
+let LANG=(()=>{try{const v=localStorage.getItem(LANG_KEY);if(v==='en'||v==='ko')return v;}catch(e){}return /^ko\b/i.test(navigator.language||'')?'ko':'en';})();
+function loc(s,...a){
+  const r=(LANG==='ko'&&I18N_KO[s])||s;
+  return a.length?r.replace(/\{(\d)\}/g,(m,i)=>a[i]===undefined?m:String(a[i])):r;
+}
+const I18N_KO={
+"RisuAI does not remove {{//}} from prompts; it is sent to the model. Use {{comment::...}} instead.":"RisuAI는 프롬프트에서 {{//}}를 지우지 않고 모델에 그대로 보냅니다. 대신 {{comment::...}}를 쓰세요.",
+"Stray }} without matching {{":"짝이 되는 {{ 없이 남은 }}",
+"Single { detected. Did you mean {{?":"{ 하나만 있습니다. {{를 쓰려던 건가요?",
+"Unknown preset format (version: {0})":"알 수 없는 프리셋 형식입니다 (버전: {0})",
+"New group \"{0}\" opened while previous group \"{1}\" was still open. RisuAI auto-closes the previous group here.":"이전 그룹 \"{1}\"이 닫히기 전에 새 그룹 \"{0}\"이 열렸습니다. RisuAI는 여기서 이전 그룹을 자동으로 닫습니다.",
+"groupEnd without a matching open group.":"열린 그룹이 없는데 groupEnd가 있습니다.",
+"\"{0}\" is not recognized in RisuAI. Use \"groupEnd\" (capital E).":"RisuAI는 \"{0}\"을(를) 인식하지 못합니다. \"groupEnd\"(대문자 E)를 쓰세요.",
+"Group \"{0}\" is never closed with groupEnd.":"그룹 \"{0}\"이 groupEnd로 닫히지 않았습니다.",
+"Parse error: {0}":"파싱 오류: {0}",
+"prev: {0}":"이전: {0}",
+"next: {0}":"다음: {0}",
+"line {0}":"{0}행",
+"Unclosed: ":"닫히지 않음: ",
+"No matching opener (left in the output as text): ":"짝이 되는 여는 태그 없음 (출력에 텍스트로 남음): ",
+"{{//}} is not removed by RisuAI and reaches the model; use {{comment::...}}: ":"{{//}}는 RisuAI가 지우지 않아 모델에 전달됩니다. {{comment::...}}를 쓰세요: ",
+"{0} ch":"{0}자",
+"Loaded: {0}":"불러옴: {0}",
+"line {0}: \"{1}\" opens before \"{2}\" closed the previous block":"{0}행: \"{2}\"로 이전 블록이 닫히기 전에 \"{1}\"이 열립니다",
+"line {0}: \"{1}\" appears twice":"{0}행: \"{1}\"이 두 번 나옵니다",
+"REGEX: a fence opened but never closed (expected \"{0}\")":"REGEX: 펜스가 열렸지만 닫히지 않았습니다 (\"{0}\" 필요)",
+"PRESET SETTINGS is not a JSON object":"PRESET SETTINGS가 JSON 객체가 아닙니다",
+"PRESET SETTINGS (line {0}): {1}":"PRESET SETTINGS ({0}행): {1}",
+"PRESET SETTINGS: {0} ignored there; put text settings in TEXT SETTINGS as \"--- @path ---\" blocks":"PRESET SETTINGS: {0}은(는) 여기서 무시됩니다. 텍스트 설정은 TEXT SETTINGS에 \"--- @경로 ---\" 블록으로 넣으세요",
+"PROMPT TEMPLATE: text before the first item header was ignored (line {0})":"PROMPT TEMPLATE: 첫 항목 헤더 앞의 텍스트는 무시했습니다 ({0}행)",
+"line {0}: unknown item type {1}":"{0}행: 알 수 없는 항목 유형 {1}",
+"line {0}: could not read the item header":"{0}행: 항목 헤더를 읽을 수 없습니다",
+"line {0}: the {...} part of the header is not valid JSON, so it was read as part of the name":"{0}행: 헤더의 {...} 부분이 올바른 JSON이 아니어서 이름의 일부로 읽었습니다",
+"line {0}: {1} items have no \"{2}\" field; its text was ignored":"{0}행: {1} 항목에는 \"{2}\" 필드가 없어 텍스트를 무시했습니다",
+"TEXT SETTINGS: text before the first @ header was ignored (line {0})":"TEXT SETTINGS: 첫 @ 헤더 앞의 텍스트는 무시했습니다 ({0}행)",
+"line {0}: @{1} is not a known text setting; it was set anyway":"{0}행: @{1}은(는) 알려진 텍스트 설정이 아니지만 그대로 설정했습니다",
+"line {0}: expected \"--- REGEX [n] ---\", found \"{1}\"":"{0}행: \"--- REGEX [n] ---\"이 와야 하는데 \"{1}\"이 있습니다",
+"not a JSON object":"JSON 객체가 아닙니다",
+"line {0}: regex metadata: {1}":"{0}행: 정규식 메타데이터: {1}",
+"line {0}: regex at line {1} expected \"{2}\"":"{0}행: {1}행의 정규식에 \"{2}\"이 와야 합니다",
+"regex at line {0}: \"{1}\" not found":"{0}행의 정규식: \"{1}\"을 찾을 수 없습니다",
+"unclosed {0}":"닫히지 않음 {0}",
+"no matching opener {0}":"여는 태그 없음 {0}",
+"unknown type \"{0}\"":"알 수 없는 유형 \"{0}\"",
+"custom flag is off, so \"{0}\" is ignored and \"g\" is used":"커스텀 플래그가 꺼져 있어 \"{0}\"은(는) 무시되고 \"g\"가 쓰입니다",
+"unknown flag tag <{0}>":"알 수 없는 플래그 태그 <{0}>",
+"<{0}> is not a whole number":"<{0}>이 정수가 아닙니다",
+"IN does not compile, so RisuAI skips this script ({0})":"IN이 컴파일되지 않아 RisuAI가 이 스크립트를 건너뜁니다 ({0})",
+"{0} changed":"{0}개 변경",
+"{0} whitespace only":"{0}개 공백만 변경",
+"{0} added":"{0}개 추가",
+"{0} removed":"{0}개 삭제",
+"Prompt items":"프롬프트 항목",
+"Regex scripts":"정규식 스크립트",
+"Text settings: {0}":"텍스트 설정: {0}",
+"Other settings: {0}":"기타 설정: {0}",
+" and {0} more":" 외 {0}개",
+"...and {0} more (see the browser console)":"...외 {0}개 (브라우저 콘솔 참고)",
+"Import stopped. Fix these in the .txt and import again:":"가져오기를 중단했습니다. .txt에서 아래 문제를 고친 뒤 다시 가져오세요:",
+"Import \"{0}\"?":"\"{0}\"을(를) 가져올까요?",
+"Changes from the loaded preset:":"불러온 프리셋과 달라지는 점:",
+"Warnings ({0}):":"경고 ({0}개):",
+"Your unexported changes to \"{0}\" will be discarded.":"\"{0}\"에서 내보내지 않은 변경 사항은 사라집니다.",
+"This file was made by a newer version of the editor (format v{0})":"더 새로운 버전의 편집기로 만든 파일입니다 (형식 v{0})",
+"No exported text content found":"내보낸 텍스트 내용이 없습니다",
+"The preset settings block could not be read":"프리셋 설정 블록을 읽을 수 없습니다",
+"This text has no preset settings block":"이 텍스트에는 프리셋 설정 블록이 없습니다",
+", so other settings use RisuAI defaults":". 나머지 설정은 RisuAI 기본값을 씁니다",
+"No changes found in {0}":"{0}에 변경 사항이 없습니다",
+"{0} item(s) updated":"{0}개 항목 수정",
+"order changed":"순서 변경",
+"editor text replaced":"편집기 텍스트 교체",
+"custom toggles replaced":"커스텀 토글 교체",
+"{0} item(s) in the current preset are missing from the file and will be removed.":"현재 프리셋의 항목 {0}개가 파일에 없어 삭제됩니다.",
+". Apply its text to the loaded preset \"{0}\"?":". 이 텍스트를 불러온 프리셋 \"{0}\"에 적용할까요?",
+"Applied text: {0}":"텍스트 적용: {0}",
+"You have unexported changes to \"{0}\".":"\"{0}\"에 내보내지 않은 변경 사항이 있습니다.",
+"You have unexported changes.":"내보내지 않은 변경 사항이 있습니다.",
+"Discard them and load \"{0}\"?":"변경 사항을 버리고 \"{0}\"을(를) 불러올까요?",
+"Import failed: {0}":"가져오기 실패: {0}",
+"Exported JSON":"JSON으로 내보냄",
+"Exported {0}":"{0} 내보냄",
+"Saved as JSON instead: {0}":"대신 JSON으로 저장했습니다: {0}",
+"Exported .txt, but {0} has a line that looks like a section header; it may not import back as-is":".txt로 내보냈지만 {0}에 섹션 헤더처럼 보이는 줄이 있어 그대로 다시 가져오지 못할 수 있습니다",
+"Skill export failed: {0}":"스킬 내보내기 실패: {0}",
+"Copied to clipboard":"클립보드에 복사함",
+"Copied full prompt":"전체 프롬프트를 복사함",
+"Import a preset to browse prompt items.":"프리셋을 가져오면 프롬프트 항목이 여기에 표시됩니다.",
+"Drag to reorder":"끌어서 순서 변경",
+"Moved to position {0}":"{0}번 위치로 옮김",
+"Custom Toggles":"커스텀 토글",
+"Show Custom Toggles syntax":"커스텀 토글 문법 보기",
+"Hide":"숨기기",
+"Toggle Syntax":"토글 문법",
+"Paste Custom Toggles...":"커스텀 토글을 붙여 넣으세요...",
+"Apply":"적용",
+"No matches.":"결과 없음.",
+"Select an entry from the left, or start typing in the search box.":"왼쪽에서 항목을 고르거나 검색창에 입력하세요.",
+"Aliases: ":"별칭: ",
+"Operators":"연산자",
+"Example":"예시",
+"See also:":"관련 항목:",
+"Re-rolled randomness":"무작위 값을 다시 뽑음",
+"Manual Variables":"수동 변수",
+"name":"이름",
+"value":"값",
+"Variable":"변수",
+"Persona":"페르소나",
+"User persona...":"사용자 페르소나...",
+"Variables (Post-Parse)":"변수 (파싱 후)",
+"None":"없음",
+"Panel Values":"패널 값",
+"No panel":"패널 없음",
+"Parse":"파싱",
+"Error":"오류",
+"prompt":"프롬프트",
+"free":"자유",
+"In":"입력",
+"Out":"출력",
+"Mode":"모드",
+"Status":"상태",
+"Toggle sidebar":"사이드바 열기/닫기",
+"Export the preset as .risup":"프리셋을 .risup으로 내보내기",
+"Export the preset as editable text (.txt). Import the .txt to turn it back into the preset":"프리셋을 편집 가능한 텍스트(.txt)로 내보내기. .txt를 가져오면 다시 프리셋이 됩니다",
+"Export the CBS Reference for AI assistants":"AI 어시스턴트용 CBS 레퍼런스 내보내기",
+"Font size settings":"글자 크기 설정",
+"Re-roll randomness (simulates a new request)":"무작위 값 다시 뽑기 (새 요청을 흉내 냄)",
+"Toggle CBS reference":"CBS 레퍼런스 열기/닫기",
+"Toggle light/dark mode":"라이트/다크 모드 전환",
+"Highlight text that is live given current toggles/variables":"현재 토글/변수 기준으로 실제로 쓰이는 텍스트 강조",
+"CBS Editor v7.0\n\nImport a preset, or type CBS here to see it parsed in the preview.":"CBS Editor v7.0\n\n프리셋을 가져오거나 여기에 CBS를 입력하면 미리보기에 파싱 결과가 나옵니다.",
+"Show neighboring item context (prev tail / next head)":"앞뒤 항목 문맥 보기 (이전 끝 / 다음 시작)",
+"View full reconstructed prompt":"재구성한 전체 프롬프트 보기",
+"Copy preview text":"미리보기 텍스트 복사",
+"Search functions, blocks, examples...":"함수, 블록, 예시 검색...",
+"Close reference":"레퍼런스 닫기",
+"Close":"닫기",
+"Import":"가져오기",
+"Export":"내보내기",
+"Export TXT":"텍스트로 내보내기",
+"AI Reference ▾":"AI 레퍼런스 ▾",
+"Agent Skill (.zip)":"에이전트 스킬 (.zip)",
+"For apps that install skills":"스킬을 설치하는 앱용",
+"Single file (.md)":"단일 파일 (.md)",
+"For project knowledge, instructions or a chat attachment":"프로젝트 지식, 지침, 채팅 첨부용",
+"Editor":"편집기",
+"Panel":"패널",
+"Prompt Navigator":"프롬프트 탐색기",
+"Vars":"변수",
+"State":"상태",
+"Live":"활성",
+"Preview":"미리보기",
+"Context":"문맥",
+"Full":"전체",
+"Copy":"복사",
+"CBS Reference":"CBS 레퍼런스",
+"Reconstructed Prompt":"재구성한 프롬프트",
+"Array":"배열",
+"Calc Expressions":"계산식",
+"Comments":"주석",
+"Comparison":"비교",
+"Conditional Blocks":"조건 블록",
+"Dictionary":"딕셔너리",
+"Escape":"이스케이프",
+"Identity & Context":"정체성과 문맥",
+"Logic":"논리",
+"Math":"수학",
+"Miscellaneous":"기타",
+"Random":"무작위",
+"String":"문자열",
+"Structural Blocks":"구조 블록",
+"Time":"시간",
+"Variables":"변수"
+};
+// Static markup: remember the English text, titles and placeholders once, then fill them in
+let I18N_STATIC=null;
+function applyStaticI18n(){
+  if(!I18N_STATIC){
+    I18N_STATIC=[];
+    const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+    for(let n;(n=w.nextNode());){const k=n.nodeValue.trim();if(k&&I18N_KO[k])I18N_STATIC.push({n,en:n.nodeValue});}
+    document.querySelectorAll('[title],[placeholder]').forEach(el=>{
+      ['title','placeholder'].forEach(a=>{const v=el.getAttribute(a);if(v&&I18N_KO[v])I18N_STATIC.push({el,a,en:v});});
+    });
+  }
+  for(const x of I18N_STATIC){
+    if(x.n){const k=x.en.trim();x.n.nodeValue=x.en.replace(k,loc(k));}
+    else x.el.setAttribute(x.a,loc(x.en));
+  }
+  document.documentElement.lang=LANG;
+  const b=_('bLang');b.textContent=LANG==='ko'?'EN':'\uD55C';b.title=LANG==='ko'?'View in English':'\uD55C\uAD6D\uC5B4\uB85C \uBCF4\uAE30';
+}
+function setLang(l){
+  LANG=l;try{localStorage.setItem(LANG_KEY,l);}catch(e){}
+  applyStaticI18n();
+  applyPanel(S.panelText||'');  // re-parse so toggle warnings use the new language
+  crumb();update();renderNav();renderPanel();renderVars();renderState();
+  if(_('drawer').style.display!=='none'){renderRefNav();renderRefContent();}
+}
+
 
 // Block tags that open a new depth level
 const BLOCK_OPEN = /^#(if|if_pure|when|each|pure|puredisplay|pure_display|code|escape|func)\b/;
@@ -3827,7 +4046,7 @@ function highlightCBS(text, activeFlags, caret) {
       } else if (inner.startsWith('//')) {
         // RisuAI's parser leaves {{//...}} in prompts, so flag it rather than styling it as a comment
         cls = 'cbs-warn';
-        title = 'RisuAI does not remove {{//}} from prompts; it is sent to the model. Use {{comment::...}} instead.';
+        title = loc('RisuAI does not remove {{//}} from prompts; it is sent to the model. Use {{comment::...}} instead.');
         slashLines.push(lineNum);
       } else if (inner.startsWith('comment')) {
         cls = 'cc';
@@ -3862,7 +4081,7 @@ function highlightCBS(text, activeFlags, caret) {
         // Check for lone }} (missing opening {{)
         if (text[e] === '}' && text[e+1] === '}') {
           emitPlain(runStart, e); runStart = e + 2;
-          parts.push('<span class="cb-err" title="Stray }} without matching {{">' + escH('}}') + '</span>');
+          parts.push('<span class="cb-err" title="' + escH(loc('Stray }} without matching {{')) + '">' + escH('}}') + '</span>');
           strays.push({ tag: null, line: lineNum });
           e += 2;
           continue;
@@ -3876,7 +4095,7 @@ function highlightCBS(text, activeFlags, caret) {
             let te = e + 1;
             while (te < text.length && text[te] !== '}' && text[te] !== '\n') te++;
             if (te < text.length && text[te] === '}') te++;
-            parts.push('<span class="cbs-warn" title="Single { detected. Did you mean {{?">' + escH(text.substring(e, te)) + '</span>');
+            parts.push('<span class="cbs-warn" title="' + escH(loc('Single { detected. Did you mean {{?')) + '">' + escH(text.substring(e, te)) + '</span>');
             e = te; runStart = te;
             continue;
           }
@@ -3980,7 +4199,7 @@ async function importRisuPreset(arrayBuf, fileName) {
     return preset;
   }
 
-  throw new Error("Unknown preset format (version: " + outer.presetVersion + ")");
+  throw new Error(loc('Unknown preset format (version: {0})', outer.presetVersion));
 }
 
 async function exportRisuPreset(preset) {
@@ -4019,7 +4238,7 @@ function parseControlPanel(text) {
     // Group start (RisuAI: type === 'group', strict)
     if (type === 'group') {
       if (currentGroup) {
-        warnings.push({line: lineNum, msg: 'New group "'+(value||key||'')+'" opened while previous group "'+currentGroup.label+'" was still open. RisuAI auto-closes the previous group here.'});
+        warnings.push({line: lineNum, msg: loc('New group "{0}" opened while previous group "{1}" was still open. RisuAI auto-closes the previous group here.',value||key||'',currentGroup.label)});
         items.push(currentGroup);
       }
       currentGroup = { type: 'group', label: value || key || '', items: [] };
@@ -4028,12 +4247,12 @@ function parseControlPanel(text) {
     // Group end (RisuAI: type === 'groupEnd', strict, case-sensitive)
     if (type === 'groupEnd') {
       if (currentGroup) { items.push(currentGroup); currentGroup = null; }
-      else warnings.push({line: lineNum, msg: 'groupEnd without a matching open group.'});
+      else warnings.push({line: lineNum, msg: loc('groupEnd without a matching open group.')});
       continue;
     }
     // Common typo: lowercase groupend (won't work in RisuAI)
     if (type && type.toLowerCase() === 'groupend' && type !== 'groupEnd') {
-      warnings.push({line: lineNum, msg: '"'+type+'" is not recognized in RisuAI. Use "groupEnd" (capital E).'});
+      warnings.push({line: lineNum, msg: loc('"{0}" is not recognized in RisuAI. Use "groupEnd" (capital E).',type)});
       // Skip silently to match RisuAI (which treats this as just a malformed line)
       continue;
     }
@@ -4064,7 +4283,7 @@ function parseControlPanel(text) {
     }
   }
   if (currentGroup) {
-    warnings.push({line: lineNum, msg: 'Group "'+currentGroup.label+'" is never closed with groupEnd.'});
+    warnings.push({line: lineNum, msg: loc('Group "{0}" is never closed with groupEnd.',currentGroup.label)});
     items.push(currentGroup);
   }
   items._warnings = warnings;
@@ -4141,7 +4360,7 @@ function parse(){
   try{
     const p=createCBSParser(parserCfg());
     const r=p.parse(ed.value);S.lastVars=p.vars;S.parseErr=null;return r;
-  }catch(e){S.parseErr=e.message;S.lastVars={};return'Parse error: '+e.message;}
+  }catch(e){S.parseErr=e.message;S.lastVars={};return loc('Parse error: {0}',e.message);}
 }
 
 // Parse an arbitrary item's text safely (used for shadow context neighbors)
@@ -4176,7 +4395,7 @@ function renderPreviewContext(){
     let txt = isEd(it)?parseItemText(itText(it)):('['+pLabel(it)+']');
     txt=txt.replace(/\s+$/,'');
     const tail=txt.length>TAIL?'\u2026'+txt.slice(-TAIL):txt;
-    before.innerHTML='<span class="shadow-lbl">\u2191 prev: '+escH(pLabel(it))+'</span>'+escH(tail);
+    before.innerHTML='<span class="shadow-lbl">\u2191 '+escH(loc('prev: {0}',pLabel(it)))+'</span>'+escH(tail);
   } else before.innerHTML='';
   // Next neighbor head
   const ni=neighborIdx(S.activeIdx,1);
@@ -4185,7 +4404,7 @@ function renderPreviewContext(){
     let txt = isEd(it)?parseItemText(itText(it)):('['+pLabel(it)+']');
     txt=txt.replace(/^\s+/,'');
     const head=txt.length>HEAD?txt.slice(0,HEAD)+'\u2026':txt;
-    after.innerHTML='<span class="shadow-lbl">\u2193 next: '+escH(pLabel(it))+'</span>'+escH(head);
+    after.innerHTML='<span class="shadow-lbl">\u2193 '+escH(loc('next: {0}',pLabel(it)))+'</span>'+escH(head);
   } else after.innerHTML='';
 }
 
@@ -4268,12 +4487,12 @@ function renderHighlight(){
 // RisuAI would send to the model
 function renderDiag(){
   const diag=highlightCBS._diag,sl=highlightCBS._slash,st=highlightCBS._stray,diagEl=_('diag');
-  const ln=n=>'<span data-ln="'+n+'">line '+n+'</span>';
+  const ln=n=>'<span data-ln="'+n+'">'+loc('line {0}',n)+'</span>';
   const msgs=[];
-  if(diag.length)msgs.push('\u26A0 Unclosed: '+diag.map(d=>'<span data-ln="'+d.line+'">{{'+escH(d.tag)+'}} line '+d.line+'</span>').join(', '));
+  if(diag.length)msgs.push('\u26A0 '+loc('Unclosed: ')+diag.map(d=>'<span data-ln="'+d.line+'">{{'+escH(d.tag)+'}} '+loc('line {0}',d.line)+'</span>').join(', '));
   // RisuAI leaves a closer with no open block in the output as literal text
-  if(st.length)msgs.push('\u26A0 No matching opener (left in the output as text): '+st.map(d=>'<span data-ln="'+d.line+'">'+(d.tag?'{{'+escH(d.tag)+'}}':'}}')+' line '+d.line+'</span>').join(', '));
-  if(sl.length)msgs.push('\u26A0 {{//}} is not removed by RisuAI and reaches the model; use {{comment::...}}: '+sl.slice(0,5).map(ln).join(', ')+(sl.length>5?' \u2026':''));
+  if(st.length)msgs.push('\u26A0 '+loc('No matching opener (left in the output as text): ')+st.map(d=>'<span data-ln="'+d.line+'">'+(d.tag?'{{'+escH(d.tag)+'}}':'}}')+' '+loc('line {0}',d.line)+'</span>').join(', '));
+  if(sl.length)msgs.push('\u26A0 '+loc('{{//}} is not removed by RisuAI and reaches the model; use {{comment::...}}: ')+sl.slice(0,5).map(ln).join(', ')+(sl.length>5?' \u2026':''));
   diagEl.innerHTML=msgs.join('<br>');
   diagEl.classList.toggle('show',msgs.length>0);
 }
@@ -4292,7 +4511,7 @@ _('diag').addEventListener('click',e=>{
 function update(){
   const r=parse();
   prev.textContent=r;
-  _('prevInfo').textContent=r.length+' ch';
+  _('prevInfo').textContent=loc('{0} ch',r.length);
   renderHighlight();
   renderPreviewContext();
   if(S.bTab==='state')renderState();
@@ -4357,7 +4576,7 @@ function loadPreset(pr){
   crumb();update();renderNav();
   if(S.bTab==='panel')renderPanel();
   if(S.bTab==='vars')renderVars();
-  toast('Loaded: '+S.presetName);
+  toast(loc('Loaded: {0}',S.presetName));
 }
 
 function buildExport(){
@@ -4503,34 +4722,34 @@ function parseTextV2(txt,fallbackName){
     if(n===0)return;
     if(fence){
       if(l===fence)fence=null;
-      else{const f=TX_FENCE.exec(l);if(f&&f[1]==='<<<'&&fence.endsWith(' '+f[3])&&!fenceErr)fenceErr='line '+(n+1)+': "'+l+'" opens before "'+fence+'" closed the previous block';}
+      else{const f=TX_FENCE.exec(l);if(f&&f[1]==='<<<'&&fence.endsWith(' '+f[3])&&!fenceErr)fenceErr=loc('line {0}: "{1}" opens before "{2}" closed the previous block',n+1,l,fence);}
       cur.lines.push(l);return;
     }
     if(cur&&cur.key==='regex'){const m=TX_FENCE.exec(l);if(m&&m[1]==='<<<'){fence='>>>'+m[2]+' '+m[3];cur.lines.push(l);return;}}
     const key=Object.keys(TX_SEC).find(k=>TX_SEC[k]===l);
     if(key){
-      if(secs[key])errors.push('line '+(n+1)+': "'+l+'" appears twice');
+      if(secs[key])errors.push(loc('line {0}: "{1}" appears twice',n+1,l));
       cur=secs[key]={key,start:n+1,lines:[]};return;
     }
     if(cur)cur.lines.push(l);
   });
-  if(fenceErr)errors.push('REGEX '+fenceErr);
-  if(fence)errors.push('REGEX: a fence opened but never closed (expected "'+fence+'")');
+  if(fenceErr)errors.push('REGEX: '+fenceErr);
+  if(fence)errors.push(loc('REGEX: a fence opened but never closed (expected "{0}")',fence));
   const pr={};
   const body=s=>{const ls=s.lines.slice();if(ls.length&&ls[ls.length-1]==='')ls.pop();return ls.join('\n');};
 
   if(secs.settings){
     const raw=secs.settings.lines.join('\n').trim();
     if(raw){
-      try{const v=JSON.parse(raw);if(v&&typeof v==='object'&&!Array.isArray(v))Object.assign(pr,v);else errors.push('PRESET SETTINGS is not a JSON object');}
-      catch(e){errors.push('PRESET SETTINGS (line '+secs.settings.start+'): '+e.message);}
+      try{const v=JSON.parse(raw);if(v&&typeof v==='object'&&!Array.isArray(v))Object.assign(pr,v);else errors.push(loc('PRESET SETTINGS is not a JSON object'));}
+      catch(e){errors.push(loc('PRESET SETTINGS (line {0}): {1}',secs.settings.start,e.message));}
     }
   }
   // Text settings come only from TEXT SETTINGS, never from the JSON
   const inJson=TX_PATHS.filter(k=>txGet(pr,k)!==undefined);
   if(inJson.length){
     inJson.forEach(k=>txDel(pr,k));
-    warnings.push('PRESET SETTINGS: '+inJson.map(k=>'"'+k+'"').join(', ')+' ignored there; put text settings in TEXT SETTINGS as "--- @path ---" blocks');
+    warnings.push(loc('PRESET SETTINGS: {0} ignored there; put text settings in TEXT SETTINGS as "--- @path ---" blocks',inJson.map(k=>'"'+k+'"').join(', ')));
   }
   if(!pr.name)pr.name=fallbackName;
   if(secs.toggles)pr.customPromptTemplateToggle=body(secs.toggles);
@@ -4539,14 +4758,14 @@ function parseTextV2(txt,fallbackName){
   if(secs.tpl){
     const items=[];
     const parts=txSplit(secs.tpl.lines,secs.tpl.start,l=>TX_ITEM_HDR.test(l));
-    if(parts.stray)warnings.push('PROMPT TEMPLATE: text before the first item header was ignored (line '+parts.stray[0]+')');
+    if(parts.stray)warnings.push(loc('PROMPT TEMPLATE: text before the first item header was ignored (line {0})',parts.stray[0]));
     for(const s of parts){
       const m=TX_ITEM_HDR.exec(s.hdr);
       const type=KNOWN_TYPES.find(t=>t.toLowerCase()===m[2].toLowerCase());
-      if(!type){errors.push('line '+s.line+': unknown item type '+m[2]);continue;}
+      if(!type){errors.push(loc('line {0}: unknown item type {1}',s.line,m[2]));continue;}
       const na=txNameAttrs(m[5]);
-      if(na.bad){errors.push('line '+s.line+': could not read the item header');continue;}
-      if(na.badAttrs)warnings.push('line '+s.line+': the {...} part of the header is not valid JSON, so it was read as part of the name');
+      if(na.bad){errors.push(loc('line {0}: could not read the item header',s.line));continue;}
+      if(na.badAttrs)warnings.push(loc('line {0}: the {...} part of the header is not valid JSON, so it was read as part of the name',s.line));
       let type2=m[3],field=m[6]||null;
       // "[i] AUTHORNOTE (innerFormat)" with no type2: the field lands in the type2 slot
       if(!field&&type2!=null&&/^(text|innerFormat|defaultText)$/.test(type2)&&m[4]==null&&!m[5]){field=type2;type2=undefined;}
@@ -4566,7 +4785,7 @@ function parseTextV2(txt,fallbackName){
       // field (missing or not a string, which attrs then carry), so nothing is set
       const f=field||(fs.length===1&&s.body!=='['+pLabel(it)+']'?fs[0]:null);
       if(f&&fs.includes(f))it[f]=s.body;
-      else if(f)warnings.push('line '+s.line+': '+type+' items have no "'+f+'" field; its text was ignored');
+      else if(f)warnings.push(loc('line {0}: {1} items have no "{2}" field; its text was ignored',s.line,type,f));
       // No field: placeholder, ignored
     }
     pr.promptTemplate=items.map(it=>{const c={...it};return c;});
@@ -4574,10 +4793,10 @@ function parseTextV2(txt,fallbackName){
 
   if(secs.text){
     const parts=txSplit(secs.text.lines,secs.text.start,l=>TX_TEXT_HDR.test(l));
-    if(parts.stray)warnings.push('TEXT SETTINGS: text before the first @ header was ignored (line '+parts.stray[0]+')');
+    if(parts.stray)warnings.push(loc('TEXT SETTINGS: text before the first @ header was ignored (line {0})',parts.stray[0]));
     for(const s of parts){
       const k=TX_TEXT_HDR.exec(s.hdr)[1];
-      if(!TX_PATHS.includes(k))warnings.push('line '+s.line+': @'+k+' is not a known text setting; it was set anyway');
+      if(!TX_PATHS.includes(k))warnings.push(loc('line {0}: @{1} is not a known text setting; it was set anyway',s.line,k));
       txSet(pr,k,s.body);
     }
   }
@@ -4591,21 +4810,21 @@ function parseTextV2(txt,fallbackName){
     skipBlank();
     while(n<L.length){
       const h=TX_RX_HDR.exec(L[n]);
-      if(!h){errors.push('line '+ln()+': expected "--- REGEX [n] ---", found "'+L[n].slice(0,60)+'"');break;}
+      if(!h){errors.push(loc('line {0}: expected "--- REGEX [n] ---", found "{1}"',ln(),L[n].slice(0,60)));break;}
       const hl=ln();n++;skipBlank();
       let meta;
-      try{meta=JSON.parse(L[n]);if(!meta||typeof meta!=='object'||Array.isArray(meta))throw new Error('not a JSON object');}
-      catch(e){errors.push('line '+ln()+': regex metadata: '+e.message);break;}
+      try{meta=JSON.parse(L[n]);if(!meta||typeof meta!=='object'||Array.isArray(meta))throw new Error(loc('not a JSON object'));}
+      catch(e){errors.push(loc('line {0}: regex metadata: {1}',ln(),e.message));break;}
       n++;
       const s={...meta};let ok=true;
       for(const F of ['IN','OUT']){
         skipBlank();
         const m=TX_FENCE.exec(L[n]||'');
-        if(!m||m[1]!=='<<<'||m[2]!==F){errors.push('line '+ln()+': regex at line '+hl+' expected "<<<'+F+' key"');ok=false;break;}
+        if(!m||m[1]!=='<<<'||m[2]!==F){errors.push(loc('line {0}: regex at line {1} expected "{2}"',ln(),hl,'<<<'+F+' key'));ok=false;break;}
         const close='>>>'+F+' '+m[3];n++;
         const start=n;
         while(n<L.length&&L[n]!==close)n++;
-        if(n>=L.length){errors.push('regex at line '+hl+': "'+close+'" not found');ok=false;break;}
+        if(n>=L.length){errors.push(loc('regex at line {0}: "{1}" not found',hl,close));ok=false;break;}
         const v=L.slice(start,n).join('\n');n++;
         const k=F.toLowerCase();
         if(!(k in meta))s[k]=v;
@@ -4639,8 +4858,8 @@ function cbsIssues(text){
 function cbsWarn(where,text,warnings){
   if(typeof text!=='string'||!text.includes('{{')&&!text.includes('}}'))return;
   const r=cbsIssues(text),bits=[];
-  if(r.unclosed.length)bits.push('unclosed '+r.unclosed.slice(0,3).map(d=>'{{'+d.tag+'}} line '+d.line).join(', '));
-  if(r.stray.length)bits.push('no matching opener '+r.stray.slice(0,3).map(d=>(d.tag?'{{'+d.tag+'}}':'}}')+' line '+d.line).join(', '));
+  if(r.unclosed.length)bits.push(loc('unclosed {0}',r.unclosed.slice(0,3).map(d=>'{{'+d.tag+'}} '+loc('line {0}',d.line)).join(', ')));
+  if(r.stray.length)bits.push(loc('no matching opener {0}',r.stray.slice(0,3).map(d=>(d.tag?'{{'+d.tag+'}}':'}}')+' '+loc('line {0}',d.line)).join(', ')));
   if(bits.length)warnings.push(where+': CBS '+bits.join('; '));
 }
 // Mirrors RisuAI scripts.ts: flags only count when ableFlag is on; <...> tags are actions
@@ -4659,13 +4878,13 @@ function checkPreset(pr,warnings){
   TX_PATHS.forEach(k=>cbsWarn('@'+k,txGet(pr,k),warnings));
   (pr.regex||[]).forEach((s,i)=>{
     const lab='regex ['+i+'] "'+(s.comment||'')+'"';
-    if(!RX_TYPES.includes(s.type))warnings.push(lab+': unknown type "'+s.type+'"');
-    if(!s.ableFlag&&s.flag&&s.flag.trim())warnings.push(lab+': custom flag is off, so "'+s.flag+'" is ignored and "g" is used');
+    if(!RX_TYPES.includes(s.type))warnings.push(lab+': '+loc('unknown type "{0}"',s.type));
+    if(!s.ableFlag&&s.flag&&s.flag.trim())warnings.push(lab+': '+loc('custom flag is off, so "{0}" is ignored and "g" is used',s.flag));
     const e=rxEffective(s);
-    e.actions.filter(a=>!RX_ACTIONS.includes(a)).forEach(a=>warnings.push(lab+': unknown flag tag <'+a+'>'));
-    e.orders.filter(o=>!/^order -?\d+$/.test(o)).forEach(o=>warnings.push(lab+': <'+o+'> is not a whole number'));
+    e.actions.filter(a=>!RX_ACTIONS.includes(a)).forEach(a=>warnings.push(lab+': '+loc('unknown flag tag <{0}>',a)));
+    e.orders.filter(o=>!/^order -?\d+$/.test(o)).forEach(o=>warnings.push(lab+': '+loc('<{0}> is not a whole number',o)));
     if(s.type!=='disabled'&&typeof s.in==='string'&&!(e.actions.includes('cbs')&&s.in.includes('{{'))){
-      try{new RegExp(s.in,e.flag);}catch(err){warnings.push(lab+': IN does not compile, so RisuAI skips this script ('+err.message.replace(/^Invalid regular expression: /,'')+')');}
+      try{new RegExp(s.in,e.flag);}catch(err){warnings.push(lab+': '+loc('IN does not compile, so RisuAI skips this script ({0})',err.message.replace(/^Invalid regular expression: /,'')));}
     }
     cbsWarn(lab+' OUT',s.out,warnings);
   });
@@ -4680,39 +4899,40 @@ function txSummary(next,prev){
     a=a||[];b=b||[];const c={changed:0,ws:0};
     for(let i=0;i<Math.min(a.length,b.length);i++){if(J(a[i])!==J(b[i])){if(W(a[i])===W(b[i]))c.ws++;else c.changed++;}}
     const bits=[];
-    if(c.changed)bits.push(c.changed+' changed');
-    if(c.ws)bits.push(c.ws+' whitespace only');
-    if(a.length>b.length)bits.push((a.length-b.length)+' added');
-    if(b.length>a.length)bits.push((b.length-a.length)+' removed');
+    if(c.changed)bits.push(loc('{0} changed',c.changed));
+    if(c.ws)bits.push(loc('{0} whitespace only',c.ws));
+    if(a.length>b.length)bits.push(loc('{0} added',a.length-b.length));
+    if(b.length>a.length)bits.push(loc('{0} removed',b.length-a.length));
     return bits.length?name+': '+bits.join(', '):null;
   };
-  const out=[cmp(next.promptTemplate,prev.promptTemplate,'Prompt items'),cmp(next.regex,prev.regex,'Regex scripts')];
+  const out=[cmp(next.promptTemplate,prev.promptTemplate,loc('Prompt items')),cmp(next.regex,prev.regex,loc('Regex scripts'))];
   const tc=TX_PATHS.filter(k=>J(txGet(next,k))!==J(txGet(prev,k)));
-  if(tc.length)out.push('Text settings: '+tc.map(k=>'@'+k).join(', '));
-  const skip=new Set(['promptTemplate','regex','promptSettings',...TX_SECRETS]);
+  if(tc.length)out.push(loc('Text settings: {0}',tc.map(k=>'@'+k).join(', ')));
+  // Text settings are reported on their own line above
+  const skip=new Set(['promptTemplate','regex','promptSettings',...TX_SECRETS,...TX_PATHS.filter(k=>!k.includes('.'))]);
   const keys=[...new Set([...Object.keys(next),...Object.keys(prev)])].filter(k=>!skip.has(k)&&J(next[k])!==J(prev[k]));
   const ps=Object.keys({...(next.promptSettings||{}),...(prev.promptSettings||{})}).filter(k=>!TX_PATHS.includes('promptSettings.'+k)&&J((next.promptSettings||{})[k])!==J((prev.promptSettings||{})[k]));
   ps.forEach(k=>keys.push('promptSettings.'+k));
-  if(keys.length)out.push('Other settings: '+keys.slice(0,8).join(', ')+(keys.length>8?' and '+(keys.length-8)+' more':''));
+  if(keys.length)out.push(loc('Other settings: {0}',keys.slice(0,8).join(', ')+(keys.length>8?loc(' and {0} more',keys.length-8):'')));
   return out.filter(Boolean);
 }
 // Shows the check result; returns true if the import should go ahead
 function confirmChecked(pr,errors,warnings){
-  const cap=(a,n)=>a.slice(0,n).map(x=>'- '+x).join('\n')+(a.length>n?'\n- ...and '+(a.length-n)+' more (see the browser console)':'');
+  const cap=(a,n)=>a.slice(0,n).map(x=>'- '+x).join('\n')+(a.length>n?'\n- '+loc('...and {0} more (see the browser console)',a.length-n):'');
   if(errors.length||warnings.length)console.warn('Text import check for "'+pr.name+'"\n'+errors.map(e=>'ERROR '+e).concat(warnings.map(w=>'WARN '+w)).join('\n'));
-  if(errors.length){alert('Import stopped. Fix these in the .txt and import again:\n\n'+cap(errors,12));return false;}
+  if(errors.length){alert(loc('Import stopped. Fix these in the .txt and import again:')+'\n\n'+cap(errors,12));return false;}
   const sum=txSummary(pr,S.preset?buildExport():null);
   if(!warnings.length&&!sum.length)return confirmDiscard(pr.name);
-  let msg='Import "'+pr.name+'"?';
-  if(sum.length)msg+='\n\nChanges from the loaded preset:\n'+cap(sum,8);
-  if(warnings.length)msg+='\n\nWarnings ('+warnings.length+'):\n'+cap(warnings,10);
-  if(S.dirty)msg+='\n\nYour unexported changes to "'+S.presetName+'" will be discarded.';
+  let msg=loc('Import "{0}"?',pr.name);
+  if(sum.length)msg+='\n\n'+loc('Changes from the loaded preset:')+'\n'+cap(sum,8);
+  if(warnings.length)msg+='\n\n'+loc('Warnings ({0}):',warnings.length)+'\n'+cap(warnings,10);
+  if(S.dirty)msg+='\n\n'+loc('Your unexported changes to "{0}" will be discarded.',S.presetName);
   return confirm(msg);
 }
 function importTextV2(txt,fileName){
   const first=txt.replace(/^﻿/,'').split(/\r?\n/,1)[0];
   const v=/^=== RISU TEXT PRESET v(\d+) ===$/.exec(first);
-  if(v&&parseInt(v[1])>2)throw new Error('This file was made by a newer version of the editor (format v'+v[1]+')');
+  if(v&&parseInt(v[1])>2)throw new Error(loc('This file was made by a newer version of the editor (format v{0})',v[1]));
   const fallbackName=fileName.replace(/\.txt$/i,'')||'Text Import';
   const {pr,errors,warnings,hasImage}=parseTextV2(txt,fallbackName);
   if(!hasImage&&S.preset&&S.preset.image&&S.preset.name===pr.name)pr.image=S.preset.image;
@@ -4831,7 +5051,7 @@ function flatItems(fp,orig){
 function importFlat(txt,fileName){
   saveEdit();
   const fp=parseFlat(txt);
-  if(!fp.items.length&&fp.prompt==null&&fp.panel==null)throw new Error('No exported text content found');
+  if(!fp.items.length&&fp.prompt==null&&fp.panel==null)throw new Error(loc('No exported text content found'));
   const fallbackName=fileName.replace(/\.txt$/i,'').replace(/_flat$/,'')||'Text Import';
 
   if(fp.settings){
@@ -4844,7 +5064,7 @@ function importFlat(txt,fileName){
     if(confirmChecked(pr,[],warnings)){S.dirty=false;loadPreset(pr);}
     return;
   }
-  const noSettings=fp.settingsError?'The preset settings block could not be read':'This text has no preset settings block';
+  const noSettings=fp.settingsError?loc('The preset settings block could not be read'):loc('This text has no preset settings block');
 
   const orig=S.promptTemplate,{out,used,upd,add}=flatItems(fp,orig);
   const removed=orig.length-used.size;
@@ -4858,20 +5078,20 @@ function importFlat(txt,fileName){
     if(out.length)pr.promptTemplate=out;
     if(fp.panel!=null)pr.customPromptTemplateToggle=fp.panel;
     if(!out.length&&fp.prompt!=null)pr.mainPrompt=fp.prompt;
-    if(confirmDiscard(pr.name)){loadPreset(pr);toast(noSettings+', so other settings use RisuAI defaults',true);}
+    if(confirmDiscard(pr.name)){loadPreset(pr);toast(noSettings+loc(', so other settings use RisuAI defaults'),true);}
     return;
   }
 
-  if(!upd&&!add&&!removed&&!moved&&!panelChanged&&!promptChanged){toast('No changes found in '+fileName);return;}
+  if(!upd&&!add&&!removed&&!moved&&!panelChanged&&!promptChanged){toast(loc('No changes found in {0}',fileName));return;}
   const summary=[];
   if(fp.items.length){
-    summary.push(upd+' item(s) updated',add+' added',removed+' removed');
-    if(moved)summary.push('order changed');
+    summary.push(loc('{0} item(s) updated',upd),loc('{0} added',add),loc('{0} removed',removed));
+    if(moved)summary.push(loc('order changed'));
   }
-  if(promptChanged)summary.push('editor text replaced');
-  if(panelChanged)summary.push('custom toggles replaced');
-  const warnRm=removed?'\n\n'+removed+' item(s) in the current preset are missing from the file and will be removed.':'';
-  if(!confirm(noSettings+'. Apply its text to the loaded preset "'+S.presetName+'"?\n\n'+summary.join(', ')+'.'+warnRm))return;
+  if(promptChanged)summary.push(loc('editor text replaced'));
+  if(panelChanged)summary.push(loc('custom toggles replaced'));
+  const warnRm=removed?'\n\n'+loc('{0} item(s) in the current preset are missing from the file and will be removed.',removed):'';
+  if(!confirm(noSettings+loc('. Apply its text to the loaded preset "{0}"?',S.presetName)+'\n\n'+summary.join(', ')+'.'+warnRm))return;
 
   const activeTo=S.activeIdx>=0&&used.has(S.activeIdx)?used.get(S.activeIdx):-1;
   if(fp.items.length){S.promptTemplate=out;S.preset.promptTemplate=out;}
@@ -4888,7 +5108,7 @@ function importFlat(txt,fileName){
   crumb();update();renderNav();
   if(S.bTab==='panel')renderPanel();
   markDirty();
-  toast('Applied text: '+summary.join(', '));
+  toast(loc('Applied text: {0}',summary.join(', ')));
 }
 
 // Build the full reconstructed prompt: every editable item parsed and joined,
@@ -4920,7 +5140,7 @@ function closeFullModal(){ _('fullModal').style.display='none'; }
 function markDirty(){S.dirty=true;}
 window.addEventListener('beforeunload',e=>{if(S.dirty){e.preventDefault();e.returnValue='';}});
 function confirmDiscard(next){
-  return !S.dirty||confirm('You have unexported changes'+(S.presetName?' to "'+S.presetName+'"':'')+'.\n\nDiscard them and load "'+next+'"?');
+  return !S.dirty||confirm((S.presetName?loc('You have unexported changes to "{0}".',S.presetName):loc('You have unexported changes.'))+'\n\n'+loc('Discard them and load "{0}"?',next));
 }
 
 _('bImp').addEventListener('click',()=>_('fIn').click());
@@ -4940,24 +5160,24 @@ _('fIn').addEventListener('change',async e=>{
     // A newly loaded preset remembers its file name, so Export TXT can reuse it
     if(S.preset!==prev)S.fileBase=f.name.replace(/\.[^.]+$/,'');
   }
-  catch(err){toast('Import failed: '+err.message,true);console.error(err);}
+  catch(err){toast(loc('Import failed: {0}',err.message),true);console.error(err);}
   e.target.value='';
 });
 
 _('bExp').addEventListener('click',async()=>{
   const p=buildExport();
   S.dirty=false;
-  if(!S.preset){downloadBlob(new TextEncoder().encode(JSON.stringify(p,null,2)),'cbs_export.json');toast('Exported JSON');return;}
-  try{const{data,ext}=await exportRisuPreset(p);downloadBlob(data,(S.presetName||'preset')+'_edited'+ext);toast('Exported '+ext);}
-  catch(err){downloadBlob(new TextEncoder().encode(JSON.stringify(p,null,2)),(S.presetName||'preset')+'_edited.json');toast('Saved as JSON instead: '+err.message,true);console.error(err);}
+  if(!S.preset){downloadBlob(new TextEncoder().encode(JSON.stringify(p,null,2)),'cbs_export.json');toast(loc('Exported JSON'));return;}
+  try{const{data,ext}=await exportRisuPreset(p);downloadBlob(data,(S.presetName||'preset')+'_edited'+ext);toast(loc('Exported {0}',ext));}
+  catch(err){downloadBlob(new TextEncoder().encode(JSON.stringify(p,null,2)),(S.presetName||'preset')+'_edited.json');toast(loc('Saved as JSON instead: {0}',err.message),true);console.error(err);}
 });
 
 _('bFlat').addEventListener('click',()=>{
   const {txt,clashes}=textifyPreset();
   downloadBlob(new TextEncoder().encode(txt),(S.fileBase||S.presetName||'preset')+'.txt');
   S.dirty=false;
-  if(clashes.length)toast('Exported .txt, but '+clashes.slice(0,3).join(', ')+' has a line that looks like a section header; it may not import back as-is',true);
-  else toast('Exported .txt');
+  if(clashes.length)toast(loc('Exported .txt, but {0} has a line that looks like a section header; it may not import back as-is',clashes.slice(0,3).join(', ')),true);
+  else toast(loc('Exported {0}','.txt'));
 });
 
 // ============================================================
@@ -4983,9 +5203,36 @@ _('pD').addEventListener('click',()=>setPFS(S.pfs-1));_('pI').addEventListener('
 _('uD').addEventListener('click',()=>setUS(S.us-10));_('uI').addEventListener('click',()=>setUS(S.us+10));
 _('bTheme').addEventListener('click',()=>setTheme(!document.documentElement.classList.contains('light')));
 _('bFont').addEventListener('click',e=>{e.stopPropagation();_('ddFont').classList.toggle('open');});
+_('bSkill').addEventListener('click',e=>{e.stopPropagation();_('ddSkill').classList.toggle('open');});
 document.addEventListener('click',e=>{
-  const m=_('ddFont');
-  if(m.classList.contains('open')&&!m.contains(e.target)&&e.target!==_('bFont'))m.classList.remove('open');
+  [['ddFont','bFont'],['ddSkill','bSkill']].forEach(([d,b])=>{
+    const m=_(d);
+    if(m.classList.contains('open')&&!m.contains(e.target)&&!_(b).contains(e.target))m.classList.remove('open');
+  });
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')['ddFont','ddSkill'].forEach(d=>_(d).classList.remove('open'));});
+// AI Reference: the CBS Agent Skill, built from the reference in this page (same as skills/risuai-cbs)
+function currentSkillFiles(){
+  const src=[...document.scripts].map(s=>s.textContent).join('\n');
+  const commit=(src.match(/RisuAI \(GPL-3\.0\), commit ([0-9a-f]{7,40})/)||[])[1]||'unknown';
+  return buildSkillFiles(REF_DATA,panelSyntaxRef(),commit);
+}
+_('bSkillZip').addEventListener('click',()=>{
+  _('ddSkill').classList.remove('open');
+  try{
+    const files=currentSkillFiles(),z={};
+    // One top-level folder named after the skill, as skill installers expect
+    Object.keys(files).sort().forEach(f=>{z['risuai-cbs/'+f]=fflate.strToU8(files[f]);});
+    downloadBlob(fflate.zipSync(z,{level:9}),'risuai-cbs.zip');
+    toast(loc('Exported {0}','risuai-cbs.zip'));
+  }catch(err){toast(loc('Skill export failed: {0}',err.message),true);console.error(err);}
+});
+_('bSkillMd').addEventListener('click',()=>{
+  _('ddSkill').classList.remove('open');
+  try{
+    downloadBlob(new TextEncoder().encode(skillAsSingleFile(currentSkillFiles())),'risuai-cbs.md');
+    toast(loc('Exported {0}','risuai-cbs.md'));
+  }catch(err){toast(loc('Skill export failed: {0}',err.message),true);console.error(err);}
 });
 function copyText(t,msg){
   navigator.clipboard.writeText(t).then(()=>toast(msg)).catch(()=>{
@@ -4993,7 +5240,7 @@ function copyText(t,msg){
     const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);toast(msg);
   });
 }
-_('bCopy').addEventListener('click',()=>copyText(prev.textContent,'Copied to clipboard'));
+_('bCopy').addEventListener('click',()=>copyText(prev.textContent,loc('Copied to clipboard')));
 _('bShadow').addEventListener('click',()=>{
   S.showShadow=!S.showShadow;
   _('bShadow').classList.toggle('on-toggle',S.showShadow);
@@ -5008,7 +5255,7 @@ _('bFull').addEventListener('click',openFullModal);
 _('bFullClose').addEventListener('click',closeFullModal);
 _('fullModal').addEventListener('click',e=>{if(e.target===_('fullModal'))closeFullModal();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&_('fullModal').style.display!=='none')closeFullModal();});
-_('bFullCopy').addEventListener('click',()=>copyText(_('fullPrev').textContent,'Copied full prompt'));
+_('bFullCopy').addEventListener('click',()=>copyText(_('fullPrev').textContent,loc('Copied full prompt')));
 
 ed.addEventListener('input',()=>{saveEdit();markDirty();sched();});
 ed.addEventListener('scroll',()=>{requestAnimationFrame(syncScroll);});
@@ -5068,12 +5315,12 @@ function pLabel(it){
 }
 
 function renderNav(){
-  if(!S.promptTemplate.length){navBody.innerHTML='<div style="color:var(--fg3);padding:8px;font-size:var(--us10);text-align:center;line-height:1.4">Import a preset to browse prompt items.</div>';return;}
+  if(!S.promptTemplate.length){navBody.innerHTML='<div style="color:var(--fg3);padding:8px;font-size:var(--us10);text-align:center;line-height:1.4">'+loc('Import a preset to browse prompt items.')+'</div>';return;}
   let h='';
   S.promptTemplate.forEach((it,i)=>{
     const e=isEd(it),a=i===S.activeIdx,t=it.type.toLowerCase().replace(/\s/g,'');
     h+='<div class="pi'+(a?' a':'')+(!e?' s':'')+'" draggable="true" data-idx="'+i+'"'+(e?' data-i="'+i+'"':'')+'>';
-    h+='<span class="drag-handle" title="Drag to reorder">\u2630</span>';
+    h+='<span class="drag-handle" title="'+loc('Drag to reorder')+'">\u2630</span>';
     h+='<span class="ix">'+i+'</span><span class="pt '+t+'">'+escH(it.type)+'</span>';
     h+='<span class="pn">'+escH(pLabel(it))+'</span>';
     if(e){const tl=itFields(it).reduce((s,f)=>s+(it[f]?it[f].length:0),0);if(tl)h+='<span class="pm">'+(tl>999?Math.round(tl/1000)+'k':tl)+'</span>';}
@@ -5146,7 +5393,7 @@ function reorderItem(from,insertAt){
     else if(from>a&&insertAt<=a)S.activeIdx=a+1;
   }
   crumb();renderNav();renderPreviewContext();
-  toast('Moved to position '+insertAt);
+  toast(loc('Moved to position {0}',insertAt));
 }
 
 // ============================================================
@@ -5161,18 +5408,18 @@ function applyPanel(txt){
 
 const panelRO=new ResizeObserver(es=>{for(const e of es)if(e.target.offsetHeight)S.panelHeight=e.target.offsetHeight;});
 function renderPanel(){
-  let h='<div class="sec"><div class="st" style="display:flex;align-items:center;gap:6px"><span>Custom Toggles</span><span style="flex:1"></span><button class="ref-btn" id="pRefBtn" title="Show Custom Toggles syntax">'+(S.panelRefOpen?'Hide':'Toggle Syntax')+'</button></div>';
-  if(S.panelRefOpen)h+=panelSyntaxRef();
+  let h='<div class="sec"><div class="st" style="display:flex;align-items:center;gap:6px"><span>'+loc('Custom Toggles')+'</span><span style="flex:1"></span><button class="ref-btn" id="pRefBtn" title="'+loc('Show Custom Toggles syntax')+'">'+(S.panelRefOpen?loc('Hide'):loc('Toggle Syntax'))+'</button></div>';
+  if(S.panelRefOpen)h+=LANG==='ko'?panelSyntaxRefKo():panelSyntaxRef();
   const hStyle=S.panelHeight?' style="height:'+S.panelHeight+'px"':'';
-  h+='<textarea class="cpta" id="pSrc"'+hStyle+' placeholder="Paste Custom Toggles...">'+escH(S.panelText)+'</textarea>';
+  h+='<textarea class="cpta" id="pSrc"'+hStyle+' placeholder="'+loc('Paste Custom Toggles...')+'">'+escH(S.panelText)+'</textarea>';
   // Warnings
   const warns=S.panelParsed._warnings||[];
   if(warns.length){
     h+='<div class="warn-list">';
-    warns.forEach(w=>{h+='<div class="w-item"><span class="w-ln">line '+w.line+'</span><span>'+escH(w.msg)+'</span></div>';});
+    warns.forEach(w=>{h+='<div class="w-item"><span class="w-ln">'+loc('line {0}',w.line)+'</span><span>'+escH(w.msg)+'</span></div>';});
     h+='</div>';
   }
-  h+='<div style="margin-top:3px"><button class="sb ad" id="pApp">Apply</button></div></div>';
+  h+='<div style="margin-top:3px"><button class="sb ad" id="pApp">'+loc('Apply')+'</button></div></div>';
   if(S.panelParsed.length>0)h+=rPI(S.panelParsed);
   tc.panel.innerHTML=h;
   _('pApp')?.addEventListener('click',()=>{applyPanel(_('pSrc')?.value??'');markDirty();renderPanel();sched();});
@@ -5210,6 +5457,32 @@ function panelSyntaxRef(){
     '<h4>Usage in prompts (CBS)</h4>'+
     '<span class="ex">{{getglobalvar::toggle_myvar}}\n{{#if_pure {{getglobalvar::toggle_myvar}} }}...{{/if}}\n{{#when::toggle::myvar}}...{{/when}}\n{{#when::myvar::tis::1}}...{{/when}}</span>'+
     '<span class="note">toggle_ prefix is added automatically. Use the bare name in #when::toggle and #when::myvar::tis.</span>'+
+  '</div>';
+}
+
+function panelSyntaxRefKo(){
+  return '<div class="ref-panel">'+
+    '<h4>형식</h4>'+
+    '한 줄에 하나: <code>key=label=type=options</code>. 빈 줄은 무시합니다. 대부분의 항목은 type이 필요합니다.'+
+    '<h4>토글 (기본값)</h4>'+
+    '<span class="ex">myvar=My Label</span>'+
+    '켜기/끄기 토글을 만듭니다. 전역 변수 <code>toggle_myvar</code>에 저장됩니다.'+
+    '<h4>선택 (select)</h4>'+
+    '<span class="ex">myvar=My Label=select=opt1,opt2,opt3</span>'+
+    '드롭다운을 만듭니다. 0부터 시작하는 번호 문자열("0", "1", "2")로 저장됩니다.'+
+    '<h4>텍스트 입력</h4>'+
+    '<span class="ex">myvar=My Label=text</span>'+
+    '한 줄 입력칸입니다. 여러 줄은 <code>textarea</code>를 쓰세요.'+
+    '<h4>그룹 (접을 수 있는 구역)</h4>'+
+    '<span class="ex">=Group Title=group\nitem1=Item One\nitem2=Item Two\n=Group Title=groupEnd</span>'+
+    '<span class="note">RisuAI에서 groupEnd는 대소문자를 구분합니다. "groupend"나 "GROUPEND"로는 그룹이 닫히지 않습니다.</span>'+
+    '<h4>구분선 (divider)</h4>'+
+    '<span class="ex">=Section Name=divider</span>'+
+    '<h4>캡션 (작은 글씨)</h4>'+
+    '<span class="ex">=Some descriptive text=caption</span>'+
+    '<h4>프롬프트에서 쓰기 (CBS)</h4>'+
+    '<span class="ex">{{getglobalvar::toggle_myvar}}\n{{#if_pure {{getglobalvar::toggle_myvar}} }}...{{/if}}\n{{#when::toggle::myvar}}...{{/when}}\n{{#when::myvar::tis::1}}...{{/when}}</span>'+
+    '<span class="note">toggle_ 접두사는 자동으로 붙습니다. #when::toggle과 #when::myvar::tis에는 접두사 없는 이름을 쓰세요.</span>'+
   '</div>';
 }
 
@@ -5651,6 +5924,203 @@ const REF_DATA = [
     desc: 'Outputs nothing, but its keyword still counts for lorebook activation. Use it to trigger lore entries without the keyword appearing in the request.' },
 ];
 
+// ==== SKILL-GEN BEGIN (builds the CBS Agent Skill; the Export Skill button and tools/export-skill.mjs both run this) ====
+// The reference is written for the editor, so a few sentences describe its preview. Those are
+// rewritten or dropped; generation fails if any editor wording would reach the skill, so a new
+// entry that mentions the preview is caught. Returns {path: content} for the risuai-cbs folder.
+function buildSkillFiles(REF, TOGGLE_HTML, engineCommit) {
+// ---- editor wording -------------------------------------------------------------------
+// Clauses to rewrite; each must still match, so a changed entry is noticed.
+const REWRITE = [
+  [' (the Vars tab here)', ''],
+  [', and the preview shows the same', ''],
+];
+const EDITOR = /\b(editor|preview|re-roll button)\b/i;
+const used = new Set();
+const clean = text => {
+  if (!text) return text;
+  for (const [from, to] of REWRITE) if (text.includes(from)) { text = text.replace(from, to); used.add(from); }
+  // Drop whole sentences that only describe the editor's preview
+  return text.split(/(?<=[.!?])\s+(?=[A-Z"{])/).filter(s => !EDITOR.test(s)).join(' ');
+};
+const entries = REF.map(e => ({ ...e, desc: clean(e.desc), note: clean(e.note) || undefined }));
+for (const [from] of REWRITE) if (!used.has(from)) throw new Error(`REWRITE clause no longer found in REF_DATA: "${from}"`);
+for (const e of entries) {
+  const s = [e.desc, e.note, ...(e.examples || []).map(x => x.code + ' ' + (x.out || ''))].join(' ');
+  if (EDITOR.test(s) || /Vars tab/.test(s)) throw new Error(`${e.name} still mentions the editor: add a REWRITE rule`);
+}
+
+// ---- reference files --------------------------------------------------------------------
+const FILES = [
+  ['context.md', 'Identity and context', 'Names, character card fields, chat state and model information.', ['Identity & Context']],
+  ['variables.md', 'Variables', 'Chat, global and temporary variables, and where each can be set.', ['Variables']],
+  ['blocks.md', 'Blocks and comments', 'Conditional and structural blocks, and comments.', ['Conditional Blocks', 'Structural Blocks', 'Comments']],
+  ['math-logic.md', 'Calculations, math, comparison and logic', 'The {{? }} calculator and the math, comparison and logic functions.', ['Calc Expressions', 'Math', 'Comparison', 'Logic']],
+  ['strings-arrays.md', 'Strings, arrays and dictionaries', 'Text functions and the JSON array and dictionary helpers.', ['String', 'Array', 'Dictionary']],
+  ['random-time-escape.md', 'Random, time, escapes and miscellaneous', 'Random values and dice, dates and times, escaping literal characters, and the rest.', ['Random', 'Time', 'Escape', 'Miscellaneous']],
+];
+const known = new Set(FILES.flatMap(f => f[3]));
+const unplaced = [...new Set(entries.map(e => e.cat))].filter(c => !known.has(c));
+if (unplaced.length) throw new Error('Categories with no file in FILES: ' + unplaced.join(', '));
+
+// First sentence, not counting the dot in e.g. / i.e.
+const firstSentence = t => (t.match(/^(?:e\.g\.|i\.e\.|.)*?[.!?](?=\s+["A-Z]|$)/) || [t])[0];
+const fence = (t, lang = '') => { const f = t.includes('```') ? '````' : '```'; return f + lang + '\n' + t + '\n' + f; };
+const inline = t => !/[\n`]/.test(t) && t.length <= 70;
+
+function renderEntry(e) {
+  let s = `### ${e.name}\n\n`;
+  s += inline(e.sig) ? `\`${e.sig}\`\n\n` : fence(e.sig) + '\n\n';
+  if (e.aliases?.length) s += 'Aliases: ' + e.aliases.map(a => '`{{' + a + '}}`').join(', ') + '\n\n';
+  if (e.desc) s += e.desc + '\n\n';
+  if (e.operators?.length) {
+    s += '| Operator | Meaning |\n|---|---|\n';
+    for (const [op, m] of e.operators) s += `| \`${op.replace(/\|/g, '\\|')}\` | ${m.replace(/\|/g, '\\|')} |\n`;
+    s += '\n';
+  }
+  for (const x of e.examples || []) {
+    const label = x.out === undefined ? 'Example' : x.approx ? 'Example (output varies)' : 'Example';
+    if (x.out !== undefined && inline(x.code) && inline(x.out)) s += `${label}: \`${x.code}\` → \`${x.out}\`\n\n`;
+    else {
+      s += `${label}:\n\n${fence(x.code)}\n\n`;
+      if (x.out !== undefined) s += `Output:\n\n${fence(x.out)}\n\n`;
+    }
+  }
+  if (e.note) s += `> ${e.note}\n\n`;
+  return s;
+}
+
+const GENERATED = `<!-- Generated by tools/export-skill.mjs from the CBS Editor's reference (index.html). Edit there and regenerate. -->`;
+const files = {};
+for (const [file, title, blurb, cats] of FILES) {
+  let s = `${GENERATED}\n\n# ${title}\n\n${blurb}\n\nExample outputs assume a character named "CharacterName" and a user named "UserName".\n\n`;
+  for (const cat of cats) {
+    s += `## ${cat}\n\n`;
+    for (const e of entries.filter(x => x.cat === cat)) s += renderEntry(e);
+  }
+  files['references/' + file] = s.trimEnd() + '\n';
+}
+
+// Custom Toggles: convert the editor's syntax help (simple HTML) to markdown
+const unescape = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const md = unescape(TOGGLE_HTML
+  .replace(/^<div class="ref-panel">|<\/div>$/g, '')
+  .replace(/<h4>(.*?)<\/h4>/g, '\n\n## $1\n\n')
+  .replace(/<span class="ex">([\s\S]*?)<\/span>/g, (_, c) => '\n\n```\n' + c + '\n```\n\n')
+  .replace(/<span class="note">([\s\S]*?)<\/span>/g, '\n\n> $1\n\n')
+  .replace(/<code>(.*?)<\/code>/g, '`$1`'));
+if (/<[a-z]/i.test(md)) throw new Error('Unconverted HTML in the Custom Toggles help: ' + md.match(/<[a-z][^>]*>/i)[0]);
+files['references/custom-toggles.md'] = `${GENERATED}
+
+# Custom Toggles
+
+A preset's Custom Toggles field defines controls that RisuAI shows to the user. Their values are
+global chat variables that prompts read with CBS.
+
+${md.replace(/\n{3,}/g, '\n\n').trim()}
+
+## How RisuAI reads each line
+
+- Each line is split on \`=\` into key, label, type and options, so keys and labels cannot contain \`=\`.
+- \`toggle\`, \`select\`, \`text\` and \`textarea\` lines need both a key and a label; lines missing either are ignored.
+- A line with no type, or a type RisuAI does not know, becomes a toggle. A toggle is \`1\` when on and \`0\` when off.
+- \`caption\` needs a label. \`divider\` may have an empty label.
+- Opening a new \`group\` while another is open closes the previous one. A \`groupEnd\` with no open group is ignored.
+`;
+
+// ---- SKILL.md ---------------------------------------------------------------------------
+const catFile = Object.fromEntries(FILES.flatMap(([file, , , cats]) => cats.map(c => [c, file])));
+let index = '';
+for (const [file, title, , cats] of FILES) {
+  index += `### ${title} ([references/${file}](references/${file}))\n\n`;
+  for (const cat of cats) for (const e of entries.filter(x => x.cat === cat)) {
+    const al = e.aliases?.length ? ` (also ${e.aliases.map(a => '`' + a + '`').join(', ')})` : '';
+    const sig = inline(e.sig) ? e.sig : e.name;
+    index += `- \`${sig}\`${al}: ${firstSentence(e.desc)}\n`;
+  }
+  index += '\n';
+}
+
+files['SKILL.md'] = `---
+name: risuai-cbs
+description: Reference for RisuAI's Curly Braces Syntax (CBS), with every function, block and operator, examples checked against RisuAI's own parser, and the Custom Toggles format for presets. Use when writing, reviewing, debugging or explaining CBS in RisuAI prompt templates, presets, character cards, lorebooks or scripts, or when defining a preset's Custom Toggles.
+license: GPL-3.0
+metadata:
+  source: CBS Editor (https://github.com/tresbien-rai/risuai-cbs-editor)
+  risuai-commit: ${engineCommit}
+---
+
+${GENERATED}
+
+# RisuAI CBS
+
+CBS is RisuAI's template language. RisuAI expands it in prompt-template items, character card
+fields, lorebook entries, regex scripts and chat display. This skill describes how RisuAI's
+parser actually behaves, including quirks that differ from its own documentation.
+
+## Syntax
+
+- A tag is \`{{name}}\` or \`{{name::arg1::arg2}}\`. Arguments are separated by \`::\`.
+- Tags nest. Inner tags are expanded first, and the outer tag receives their output.
+- Blocks open with \`{{#name ...}}\` and close with \`{{/name}}\`, for example \`{{#when::...}}...{{/when}}\`.
+- Every value is text. Booleans are \`1\` and \`0\`; arrays and dictionaries are JSON strings.
+- Tag names are not case-sensitive (\`{{CHAR}}\` works like \`{{char}}\`). A tag whose name RisuAI does not know is left in the output unchanged.
+
+## Rules that catch people out
+
+- **Variable commands do not run in prompt-template items.** \`{{setvar}}\`, \`{{addvar}}\` and \`{{setdefaultvar}}\` are left in the text as-is there. They run in scripts and triggers. To keep a value within one prompt item, use \`{{settempvar::name::value}}\` and \`{{tempvar::name}}\`.
+- **Unset variables read as the text \`null\`**, not as an empty string. Test with \`{{#when::{{getvar::x}}::is::null}}\`.
+- **\`{{// ...}}\` is not removed** from prompts and reaches the model. Use \`{{comment::...}}\` for notes.
+- **\`{{#if}}\` has no else branch.** \`{{:else}}\` only works in \`{{#when}}\`; inside \`#if\` it stays in the output as text. In a multi-line \`#when\`, put \`{{:else}}\` on its own line.
+- **\`#if\`, \`#when\` and \`#each\` trim whitespace** at the edges of their content. Use \`{{#if_pure}}\`, the \`keep\` operator of \`#when\`, or \`{{#each::keep ...}}\` to keep it.
+- **\`{{? ...}}\` is a small calculator, not JavaScript.** It supports \`+ - * / % ^\`, comparisons (single \`=\` is equality), \`&& || !\` and parentheses. \`$name\` reads a chat variable and \`@name\` a global one.
+- **A closing tag or \`}}\` with no opener** is left in the output as literal text. Always close blocks: an unclosed block produces garbled output.
+- **Custom Toggle values** are global chat variables named \`toggle_<key>\`. Read them with \`{{getglobalvar::toggle_<key>}}\` or \`{{#when::toggle::<key>}}\`.
+
+## How to use this skill
+
+1. Find the function in the index below.
+2. Open the reference file named in its section heading for the full signature, examples and notes before relying on details such as argument order, edge cases or output format.
+3. For Custom Toggles, read [references/custom-toggles.md](references/custom-toggles.md).
+4. When writing CBS for a prompt item, check the result against the rules above.
+
+## Index
+
+${index.trimEnd()}
+
+### Custom Toggles ([references/custom-toggles.md](references/custom-toggles.md))
+
+- The \`key=label=type=options\` format, every control type, groups, and reading values in CBS.
+`;
+return files;
+}
+
+// The same skill as one Markdown file, for AI tools without skill support (project knowledge,
+// custom instructions, a file attached to a chat). Links to reference files become links to
+// their sections, and their headings move down one level under the skill's own.
+function skillAsSingleFile(files) {
+  // In the order SKILL.md's index links them, then any others
+  const linked = [...new Set([...files['SKILL.md'].slice(files['SKILL.md'].indexOf('\n## Index')).matchAll(/\]\((references\/[a-z-]+\.md)\)/g)].map(m => m[1]))];
+  const refs = [...linked, ...Object.keys(files).filter(f => f.startsWith('references/') && !linked.includes(f)).sort()].filter(f => f in files);
+  const slug = t => t.toLowerCase().replace(/[^a-z0-9 -]/g, '').trim().replace(/ +/g, '-');
+  const anchor = {};
+  for (const f of refs) anchor[f] = '#' + slug(files[f].match(/^# (.+)$/m)[1]);
+  const strip = t => t.replace(/^<!-- Generated by [^\n]*-->\n+/m, '');
+  const relink = t => t.replace(/\[references\/[a-z-]+\.md\]\((references\/[a-z-]+\.md)\)/g, (m, f) => anchor[f] ? '[full reference](' + anchor[f] + ')' : m);
+  const demote = t => { let inFence = null; return t.split('\n').map(l => {
+    const f = l.match(/^(`{3,})/); if (f) { if (!inFence) inFence = f[1]; else if (l.startsWith(inFence) && l.trim() === inFence) inFence = null; return l; }
+    return !inFence && /^#{1,5} /.test(l) ? '#' + l : l; }).join('\n'); };
+  const STEP = 'Open the reference file named in its section heading';
+  let main = strip(files['SKILL.md'].replace(/^---\n[\s\S]*?\n---\n+/, ''));
+  if (!main.includes(STEP)) throw new Error('skillAsSingleFile: step text changed: ' + STEP);
+  main = main.replace(STEP, 'Read the matching reference section further down');
+  const desc = (files['SKILL.md'].match(/^description: (.+)$/m) || [, ''])[1];
+  let out = `<!-- RisuAI CBS reference for AI assistants, from the CBS Editor (https://github.com/tresbien-rai/risuai-cbs-editor). -->\n\n> ${desc}\n\n` + relink(main).trimEnd() + '\n\n# Reference\n';
+  for (const f of refs) out += '\n' + demote(relink(strip(files[f]))).trimEnd() + '\n';
+  return out;
+}
+// ==== SKILL-GEN END ====
+
 const REF_STATE = { active: null, query: '' };
 
 function refMatch(entry, q) {
@@ -5676,7 +6146,7 @@ function renderRefNav() {
   const q = REF_STATE.query;
   const filtered = REF_DATA.filter(e => refMatch(e, q));
   if (!filtered.length) {
-    nav.innerHTML = '<div class="ref-empty">No matches.</div>';
+    nav.innerHTML = '<div class="ref-empty">' + loc('No matches.') + '</div>';
     return;
   }
   // Auto-select first match if current selection isn't in filtered results
@@ -5687,7 +6157,7 @@ function renderRefNav() {
   let lastCat = '';
   filtered.forEach((e, i) => {
     if (e.cat !== lastCat) {
-      h += '<div class="ref-cat">' + escH(e.cat) + '</div>';
+      h += '<div class="ref-cat">' + escH(loc(e.cat)) + '</div>';
       lastCat = e.cat;
     }
     const cls = e === REF_STATE.active ? 'ref-item active' : 'ref-item';
@@ -5708,17 +6178,17 @@ function renderRefContent() {
   const c = _('refContent');
   const e = REF_STATE.active;
   if (!e) {
-    c.innerHTML = '<div class="ref-empty">Select an entry from the left, or start typing in the search box.</div>';
+    c.innerHTML = '<div class="ref-empty">' + loc('Select an entry from the left, or start typing in the search box.') + '</div>';
     return;
   }
   let h = '<h2>' + escH(e.name) + '</h2>';
   h += '<div class="sig"><code class="inline">' + escH(e.sig || e.name) + '</code></div>';
   if (e.aliases && e.aliases.length) {
-    h += '<div class="aliases">Aliases: ' + e.aliases.map(a => '<code>{{' + escH(a) + '}}</code>').join(', ') + '</div>';
+    h += '<div class="aliases">' + loc('Aliases: ') + e.aliases.map(a => '<code>{{' + escH(a) + '}}</code>').join(', ') + '</div>';
   }
   if (e.desc) h += '<p>' + escH(e.desc) + '</p>';
   if (e.operators && e.operators.length) {
-    h += '<div class="ex-label">Operators</div>';
+    h += '<div class="ex-label">' + loc('Operators') + '</div>';
     h += '<table style="border-collapse:collapse;margin:6px 0;font-size:calc(var(--pfs) - 1px)">';
     e.operators.forEach(([op, expl]) => {
       h += '<tr><td style="padding:2px 12px 2px 0;font-family:monospace;color:var(--purple);vertical-align:top"><code class="inline">' + escH(op) + '</code></td><td style="padding:2px 0;color:var(--fg)">' + escH(expl) + '</td></tr>';
@@ -5728,7 +6198,7 @@ function renderRefContent() {
   if (e.examples && e.examples.length) {
     e.examples.forEach((ex, i) => {
       h += '<div class="ex-block">';
-      h += '<div class="ex-label">Example' + (e.examples.length > 1 ? ' ' + (i + 1) : '') + '</div>';
+      h += '<div class="ex-label">' + loc('Example') + (e.examples.length > 1 ? ' ' + (i + 1) : '') + '</div>';
       h += '<div class="ex-code">' + escH(ex.code) + '</div>';
       if (ex.out) h += '<div class="ex-out">' + escH(ex.out) + '</div>';
       h += '</div>';
@@ -5738,7 +6208,7 @@ function renderRefContent() {
   // Related (other entries in same category)
   const related = REF_DATA.filter(x => x.cat === e.cat && x !== e);
   if (related.length) {
-    h += '<div class="related"><span style="margin-right:6px">See also:</span>';
+    h += '<div class="related"><span style="margin-right:6px">' + loc('See also:') + '</span>';
     related.slice(0, 8).forEach(r => {
       h += '<a data-rrel="' + escH(r.name) + '">' + escH(r.name) + '</a>';
     });
@@ -5779,7 +6249,7 @@ function toggleRefDrawer() {
 _('bRoll').addEventListener('click',()=>{
   S.rngSeed=(Math.random()*4294967296)>>>0;
   update();
-  toast('Re-rolled randomness');
+  toast(loc('Re-rolled randomness'));
 });
 _('bRef').addEventListener('click', toggleRefDrawer);
 _('bRefClose').addEventListener('click', toggleRefDrawer);
@@ -5821,15 +6291,15 @@ function rPI(items){
 // Vars tab
 // ============================================================
 function renderVars(){
-  let h='<div class="sec"><div class="st">Manual Variables</div>';
+  let h='<div class="sec"><div class="st">'+loc('Manual Variables')+'</div>';
   S.manualVars.forEach((v,i)=>{
-    h+='<div class="rw"><input class="ci" value="'+escH(v.key)+'" data-vt="k" data-vi="'+i+'" placeholder="name">';
-    h+='<input class="ci" value="'+escH(v.value)+'" data-vt="v" data-vi="'+i+'" placeholder="value">';
+    h+='<div class="rw"><input class="ci" value="'+escH(v.key)+'" data-vt="k" data-vi="'+i+'" placeholder="'+loc('name')+'">';
+    h+='<input class="ci" value="'+escH(v.value)+'" data-vt="v" data-vi="'+i+'" placeholder="'+loc('value')+'">';
     h+='<button class="sb d" data-vt="d" data-vi="'+i+'">&times;</button></div>';
   });
-  h+='<button class="sb ad" data-vt="a">+ Variable</button></div>';
-  h+='<div class="sec"><div class="st">Persona</div>';
-  h+='<textarea class="ci" style="width:100%;height:40px;resize:vertical" data-vt="p" placeholder="User persona...">'+escH(S.persona)+'</textarea></div>';
+  h+='<button class="sb ad" data-vt="a">+ '+loc('Variable')+'</button></div>';
+  h+='<div class="sec"><div class="st">'+loc('Persona')+'</div>';
+  h+='<textarea class="ci" style="width:100%;height:40px;resize:vertical" data-vt="p" placeholder="'+loc('User persona...')+'">'+escH(S.persona)+'</textarea></div>';
   tc.vars.innerHTML=h;
 }
 tc.vars.addEventListener('click',e=>{
@@ -5848,15 +6318,15 @@ tc.vars.addEventListener('input',e=>{
 // State tab
 // ============================================================
 function renderState(){
-  let h='<div class="sec"><div class="st">Variables (Post-Parse)</div><div class="ib">';
+  let h='<div class="sec"><div class="st">'+loc('Variables (Post-Parse)')+'</div><div class="ib">';
   const en=Object.entries(S.lastVars);
-  if(!en.length)h+='<div style="color:var(--fg3);font-size:var(--us10)">None</div>';
+  if(!en.length)h+='<div style="color:var(--fg3);font-size:var(--us10)">'+loc('None')+'</div>';
   else en.forEach(([k,v])=>{h+='<div class="ir"><span class="ik">'+escH(k)+'</span><span class="iv">'+escH(String(v))+'</span></div>';});
   h+='</div></div>';
 
-  h+='<div class="sec"><div class="st">Panel Values</div><div class="ib">';
+  h+='<div class="sec"><div class="st">'+loc('Panel Values')+'</div><div class="ib">';
   const pv=Object.entries(S.panelValues);
-  if(!pv.length)h+='<div style="color:var(--fg3);font-size:var(--us10)">No panel</div>';
+  if(!pv.length)h+='<div style="color:var(--fg3);font-size:var(--us10)">'+loc('No panel')+'</div>';
   else{const fl=flattenPanelItems(S.panelParsed);pv.forEach(([k,v])=>{
     const it=fl.find(f=>f.varname===k);let d=v;
     if(it?.type==='select'&&it.options[parseInt(v)])d=v+' ('+it.options[parseInt(v)]+')';
@@ -5865,10 +6335,10 @@ function renderState(){
   });}
   h+='</div></div>';
 
-  h+='<div class="sec"><div class="st">Parse</div><div class="ib">';
+  h+='<div class="sec"><div class="st">'+loc('Parse')+'</div><div class="ib">';
   const c=ed.value,n=(c.match(/\{\{/g)||[]).length;
-  [['In',c.length+' ch'],['Out',prev.textContent.length+' ch'],['CBS',n],['Mode',S.mode+(S.activeIdx>=0?' #'+S.activeIdx:'')],['Status',S.parseErr?'Error':'OK']].forEach(([k,v])=>{
-    h+='<div class="ir"><span class="ik">'+k+'</span><span class="iv"'+(k==='Status'?' style="color:'+(S.parseErr?'var(--err)':'var(--ok)')+'"':'')+'>'+v+'</span></div>';
+  [['In',loc('{0} ch',c.length)],['Out',loc('{0} ch',prev.textContent.length)],['CBS',n],['Mode',loc(S.mode==='prompt'?'prompt':'free')+(S.activeIdx>=0?' #'+S.activeIdx:'')],['Status',S.parseErr?loc('Error'):'OK']].forEach(([k,v])=>{
+    h+='<div class="ir"><span class="ik">'+loc(k)+'</span><span class="iv"'+(k==='Status'?' style="color:'+(S.parseErr?'var(--err)':'var(--ok)')+'"':'')+'>'+v+'</span></div>';
   });
   h+='</div></div>';
   tc.state.innerHTML=h;
@@ -5877,6 +6347,8 @@ function renderState(){
 // ============================================================
 // Init
 // ============================================================
+applyStaticI18n();
+_('bLang').addEventListener('click',()=>setLang(LANG==='ko'?'en':'ko'));
 loadPrefs();update();renderNav();renderPanel();
 </script>
 </body>

@@ -27,6 +27,7 @@ A browser-based editor for [RisuAI](https://risuai.net) Curly Braces Syntax (CBS
 - Inline Toggle Syntax reference
 
 ### Reference & UX
+- **Korean UI** (한국어): switch with the 한 / EN button in the header. It follows the browser language the first time and is remembered after that. The CBS Reference entries, the `.txt` format and RisuAI's own names (item types such as Plain or Author Note, setting keys) stay in English
 - **CBS Reference drawer** (book icon button) with 131 entries across 16 categories, checked against RisuAI's behaviour, full-text search across names/signatures/descriptions/aliases, operator tables for `#when` and `{{? ...}}`, code examples with expected output, and inter-entry "See also" links
 - **Three-pane layout** (Prompt Navigator | Editor | Preview) with draggable dividers and collapsible sidebar
 - **Independent font controls** via the `Aa` dropdown: Editor (px), Panel (px), UI scale (%)
@@ -61,7 +62,14 @@ The built-in reference drawer covers every supported construct in detail. A quic
 
 ## CBS Skill for AI assistants
 
-[`skills/risuai-cbs/`](skills/risuai-cbs/) holds the CBS Reference as an [Agent Skill](https://agentskills.io): a `SKILL.md` with the key rules and an index of every function, plus reference files with full signatures, examples and notes, and the Custom Toggles format. Give the folder to an AI assistant that supports skills, or include its files as context, so it writes CBS that matches RisuAI's actual behaviour. It is generated from the editor's reference, so the two stay in step.
+[`skills/risuai-cbs/`](skills/risuai-cbs/) holds the CBS Reference as an [Agent Skill](https://agentskills.io): a `SKILL.md` with the key rules and an index of every function, plus reference files with full signatures, examples and notes, and the Custom Toggles format. It is generated from the editor's reference, so the two stay in step.
+
+You can download it from the editor too, with **AI Reference** in the header:
+
+- **Agent Skill (.zip)**: the `risuai-cbs` folder, for apps and tools that install skills from a zip or a skills folder.
+- **Single file (.md)**: the same content as one Markdown file, for AI tools without skills. Add it to a project or workspace as a knowledge file, paste it into custom instructions, or attach it to a chat.
+
+Either way the assistant writes CBS that matches RisuAI's actual behaviour.
 
 ## Custom Toggles Format
 
@@ -89,7 +97,7 @@ The editor is a single `index.html` and needs no build step. Two optional Node s
 
 - `node tools/sync-risu.mjs <RisuAI checkout>` regenerates the bundled engine (the block between the `RISU-ENGINE` markers) from RisuAI's source, using the TypeScript compiler (`npm install -g typescript@5`; TypeScript 7 and later have no JavaScript compiler API). It fails if RisuAI's code starts needing something the editor's `RisuHost` doesn't provide.
 - `node tools/check.mjs` runs the engine in Node and checks it against cases pinned to RisuAI's behaviour and every CBS Reference example with a stated output.
-- `node tools/export-skill.mjs` regenerates `skills/risuai-cbs/` from the CBS Reference and the Custom Toggles syntax help. Run it after editing either; `--check` fails if the skill is out of date.
+- `node tools/export-skill.mjs` regenerates `skills/risuai-cbs/` from the CBS Reference and the Custom Toggles syntax help, using the same generator (the SKILL-GEN region of `index.html`) as the editor's AI Reference button. Run it after editing either; `--check` fails if the skill is out of date.
 
 To update after a RisuAI release: `git clone --depth 1 https://github.com/kwaroran/RisuAI.git /tmp/RisuAI`, run the sync, run the check, and review any reference entries it reports, then regenerate the skill.
 
